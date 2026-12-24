@@ -1,6 +1,7 @@
 // Babaannenin Kiremit Caddesi'ndeki evi: dar bir koridor ve eşyaları örtülmemiş bir salon.
 // Dış dünyadan ayrı bir sahnedir; kapıdan girince oyuncu buraya taşınır.
 import * as THREE from 'three';
+import { karakoncolosModeli, DURUS, duruşUygula } from '../varlik/model.js';
 import { EngelDunyasi } from '../harita/mekansal.js';
 import { rastgele } from '../harita/geo.js';
 
@@ -249,6 +250,14 @@ export class Ev {
     const dis = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), new THREE.MeshBasicMaterial({ color: 0x1a120a }));
     dis.position.set(-4.6, 1.6, -6.3);
     s.add(dis);
+    this.disKaranlik = dis;
+    // Pencerenin dışında, karanlıkta bekleyen o.
+    this.pencereVarlik = karakoncolosModeli();
+    duruşUygula(this.pencereVarlik, DURUS.dik, 1);
+    this.pencereVarlik.position.set(-4.55, -0.75, -6.95);
+    this.pencereVarlik.rotation.y = Math.PI;
+    this.pencereVarlik.visible = false;
+    s.add(this.pencereVarlik);
     const disIsik = new THREE.SpotLight(0xffa060, 6, 7, 0.6, 0.7, 1.5);
     disIsik.position.set(-4.6, 2.4, -7);
     disIsik.target.position.set(-3.6, 0, -3.5);
@@ -340,6 +349,14 @@ export class Ev {
     this.ortam = new THREE.HemisphereLight(0x5a6070, 0x2a2018, 0.06);
     s.add(this.ortam);
     this.titreme = 0;
+  }
+
+  /** Penceredeki yüz: görünür yapar ya da gizler. */
+  pencereYuzu(acik) {
+    this.pencereVarlik.visible = acik;
+    this.disKaranlik.visible = !acik;
+    const u = this.pencereVarlik.userData;
+    if (acik) { u.kafa.rotation.z = 0.5; u.cene.rotation.x = -0.6; }
   }
 
   isiklariAc(acik = true) {

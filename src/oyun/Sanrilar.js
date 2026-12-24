@@ -107,7 +107,7 @@ export class Sanrilar {
     const i = this.icSesSirasi[kademe] ?? 0;
     this.icSesSirasi[kademe] = i + 1;
     const satir = havuz[i % havuz.length];
-    this.oyun.konus([[this.oyun.m.sen, satir]], { ic: true });
+    this.oyun.konus([['sen', satir]], { ic: true });
   }
 
   isim() {

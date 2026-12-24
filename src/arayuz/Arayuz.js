@@ -93,6 +93,7 @@ export class Arayuz {
       <label>${m.kalite}<select data-a="kalite">${Object.entries(m.kaliteler).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label>${m.hassasiyet}<input type="range" data-a="hassasiyet" min="0.3" max="2.5" step="0.05"></label>
       <label>${m.ses}<input type="range" data-a="ses" min="0" max="1" step="0.05"></label>
+      <label>${m.seslendirme}<select data-a="seslendirme"><option value="acik">${m.acikKapali.acik}</option><option value="kapali">${m.acikKapali.kapali}</option></select></label>
       <div class="dugmeler"><button data-e="geri">${m.geri}</button></div></div>`;
     for (const g of el.querySelectorAll('[data-a]')) {
       g.value = a[g.dataset.a];
@@ -168,24 +169,65 @@ export class Arayuz {
     p.textContent = `${this.m.pil} ${Math.round(pil * 100)}%`;
   }
 
-  /** Alt yazıları sırayla gösterir. Yeni bir kesit eskisini keser. */
-  altyazi(satirlar, { kes = false } = {}) {
+  /**
+   * Konuşma satırlarını sırayla gösterir ve (seslendirme açıksa) okutur. Yeni bir kesit eskisini keser.
+   * Satırlar [rol, metin] çiftidir; rol '' ise anlatıcıdır.
+   */
+  altyazi(satirlar, { kes = false, ic = false, fisilti = false, telefon = false } = {}) {
     const el = $('#altyazi', this.kap);
-    if (kes) { this.altyaziSurumu++; el.style.opacity = 0; }
+    if (kes) { this.altyaziSurumu++; el.style.opacity = 0; this.konusma?.kes(); }
     const surum = this.altyaziSurumu;
     const is = async () => {
-      for (const [kim, metin] of satirlar) {
+      for (const [rol, metin] of satirlar) {
         if (surum !== this.altyaziSurumu) return;
-        el.innerHTML = kim ? `<b>${kim}</b>${metin}` : `<i>${metin}</i>`;
+        const ad = rol ? (this.m.kisi?.[rol] ?? rol) : '';
+        const sinif = [rol === 'o' ? 'o' : '', ic ? 'ic' : '', fisilti ? 'fisilti' : '', telefon ? 'telefon' : ''].join(' ').trim();
+        el.className = sinif;
+        el.innerHTML = ad ? `<b>${ad}${telefon && rol !== 'sen' ? ' ☏' : ''}</b>${metin}` : `<i>${metin}</i>`;
         el.style.opacity = 1;
-        await bekle(Math.max(2200, metin.length * 62));
+        const okuma = this.konusma && rol && !ic ? this.konusma.soyle(rol, metin, { fisilti, telefon }) : bekle(Math.max(2200, metin.length * 62));
+        await Promise.all([okuma, bekle(1100)]);
         if (surum !== this.altyaziSurumu) return;
         el.style.opacity = 0;
-        await bekle(350);
+        await bekle(300);
       }
     };
     this.altyaziKuyrugu = kes ? is() : this.altyaziKuyrugu.then(is);
     return this.altyaziKuyrugu;
+  }
+
+  /**
+   * Diyalog seçenekleri: 1, 2, 3 tuşları ya da tıklama. sure verilirse geri sayar; süre biterse -1.
+   * @param {string[]} secenekler
+   */
+  secim(secenekler, { sure = 0, baslik = '' } = {}) {
+    const el = $('#karar', this.kap);
+    el.innerHTML = (baslik ? `<div class="soru">${baslik}</div>` : '')
+      + secenekler.map((metin, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd> ${metin}</button>`).join('')
+      + (sure ? '<div class="sure"><div class="dolgu"></div></div>' : '');
+    el.classList.remove('gizli');
+    return new Promise((coz) => {
+      let bitti = false;
+      const bitir = (i) => {
+        if (bitti) return;
+        bitti = true;
+        el.classList.add('gizli');
+        this._kararTus = null;
+        coz(i);
+      };
+      el.onclick = (e) => { const b = e.target.closest('button'); if (b) bitir(+b.dataset.i); };
+      this._kararTus = (kod) => {
+        const m = /^(?:Digit|Numpad)(\d)$/.exec(kod);
+        if (m && +m[1] >= 1 && +m[1] <= secenekler.length) bitir(+m[1] - 1);
+      };
+      if (sure) {
+        const dolgu = $('.sure .dolgu', el);
+        dolgu.style.transition = 'none';
+        dolgu.style.width = '100%';
+        requestAnimationFrame(() => { dolgu.style.transition = `width ${sure}s linear`; dolgu.style.width = '0%'; });
+        setTimeout(() => bitir(-1), sure * 1000);
+      }
+    });
   }
 
   async bolum(ad) {
@@ -309,10 +351,10 @@ export class Arayuz {
     el.innerHTML = secenekler.map(([tus, metin], i) => `<button data-i="${i}"><kbd>${tus}</kbd> ${metin}</button>`).join('');
     el.classList.remove('gizli');
     return new Promise((coz) => {
-      el.onclick = (e) => { const b = e.target.closest('button'); if (b) { el.classList.add('gizli'); coz(+b.dataset.i); } };
+      el.onclick = (e) => { const b = e.target.closest('button'); if (b) { el.classList.add('gizli'); this._kararTus = null; coz(+b.dataset.i); } };
       this._kararTus = (kod) => {
-        const i = secenekler.findIndex(([t]) => kod === 'Key' + t);
-        if (i >= 0) { el.classList.add('gizli'); coz(i); }
+        const i = secenekler.findIndex(([t]) => kod === 'Key' + t || kod === 'Digit' + t);
+        if (i >= 0) { el.classList.add('gizli'); this._kararTus = null; coz(i); }
       };
     });
   }
