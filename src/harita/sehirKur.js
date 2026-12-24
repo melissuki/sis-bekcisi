@@ -522,7 +522,7 @@ export class Sehir {
     }
   }
 
-  /** Nokta bir iskelenin üstünde mi (suyun üstünde yürünebilir). */
+  /** Nokta bir isknazifen üstünde mi (suyun üstünde yürünebilir). */
   iskelede(x, z) {
     return this.iskeleAlanlari.some((p) => icinde(x, z, p));
   }

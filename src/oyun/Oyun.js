@@ -12,6 +12,7 @@ import { Akil } from '../oyuncu/Akil.js';
 import { Sanrilar } from './Sanrilar.js';
 import { Girdi } from '../oyuncu/Girdi.js';
 import { Ses } from '../ses/Ses.js';
+import { Konusma } from '../ses/Konusma.js';
 import { SonIsleme } from '../gorsel/SonIsleme.js';
 import { Arayuz } from '../arayuz/Arayuz.js';
 import { Ev } from './Ev.js';
@@ -43,7 +44,7 @@ export class Oyun {
     this.semtAyar = SEMTLER[semtKimligi];
     const dokunmatik = matchMedia('(pointer: coarse)').matches;
     this.ayarlar = Object.assign(
-      { dil: navigator.language?.startsWith('tr') ? 'tr' : 'en', kalite: dokunmatik ? 'dusuk' : 'orta', hassasiyet: 1, ses: 0.85 },
+      { dil: navigator.language?.startsWith('tr') ? 'tr' : 'en', kalite: dokunmatik ? 'dusuk' : 'orta', hassasiyet: 1, ses: 0.85, seslendirme: 'acik' },
       JSON.parse(depo.al(AYAR) || '{}'),
     );
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__test });
@@ -60,6 +61,9 @@ export class Oyun {
     this.girdi = new Girdi(this.renderer.domElement, arayuzKabi);
     this.girdi.gorunur(false);
     this.ses = new Ses();
+    this.konusma = new Konusma();
+    this.arayuz.konusma = this.konusma;
+    this._konusmaAyari();
     this.saat = new THREE.Clock();
     this.zaman = 0;
     this.durum = 'yukleniyor';
@@ -73,6 +77,12 @@ export class Oyun {
 
   get m() {
     return METIN[this.ayarlar.dil];
+  }
+
+  _konusmaAyari() {
+    this.konusma.dil = this.ayarlar.dil;
+    this.konusma.acik = this.ayarlar.seslendirme !== 'kapali';
+    this.konusma.seviye = this.ayarlar.ses;
   }
 
   _ayarKaydet() {
@@ -188,6 +198,7 @@ export class Oyun {
     });
     // İlk hedefe bakan başlangıç yönü
     this.baslangicYon = Math.atan2(-(this.evKapisi.x - this.baslangic[0]), -(this.evKapisi.z - this.baslangic[1]));
+    this._nazifeKur();
   }
 
   /** İskeledeki karar noktası: iskele alanının suya en uzak ucu. */
@@ -261,6 +272,119 @@ export class Oyun {
     this.evBinasi = iyi.b;
   }
 
+  /**
+   * Nazife Hanım'ın penceresi: başlangıçla ev arasındaki yolun üçte biri civarında,
+   * sokağa bakan bir konutun birinci katında, mumla aydınlanan bir pencere.
+   */
+  _nazifeKur() {
+    const [bx, bz] = this.baslangic || [0, 0];
+    const k = this.evKapisi;
+    // Yolun %30-50'si arasında, sokağa en yakın konut duvarı
+    let iyi = null;
+    for (const t of [0.35, 0.3, 0.42, 0.5, 0.25]) {
+      const px = bx + (k.x - bx) * t, pz = bz + (k.z - bz) * t;
+      const n = this.ag.enYakin(px, pz, 80);
+      if (n < 0) continue;
+      const nx = this.ag.x[n], nz = this.ag.z[n];
+      for (const b of this.semt.binalar) {
+        if (b.tur !== 'konut' || (b.h || 0) < 6) continue;
+        const p = b.p;
+        for (let i = 0; i < p.length; i += 2) {
+          const j = (i + 2) % p.length;
+          const L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]);
+          if (L < 4) continue;
+          const q = parcayaEnYakin(nx, nz, p[i], p[i + 1], p[j], p[j + 1]);
+          if (q.d2 > 64) continue;
+          if (!iyi || q.d2 < iyi.d2) iyi = { d2: q.d2, mx: (p[i] + p[j]) / 2, mz: (p[i + 1] + p[j + 1]) / 2, ex: (p[j] - p[i]) / L, ez: (p[j + 1] - p[i + 1]) / L, nx, nz };
+        }
+      }
+      if (iyi) break;
+    }
+    if (!iyi) return;
+    // Dış normal: duvardan sokağa doğru
+    let ox = iyi.ez, oz = -iyi.ex;
+    if ((iyi.nx - iyi.mx) * ox + (iyi.nz - iyi.mz) * oz < 0) { ox = -ox; oz = -oz; }
+    const zemin = this.sehir.yukseklik(iyi.mx + ox * 2, iyi.mz + oz * 2);
+    const g = new THREE.Group();
+    g.position.set(iyi.mx + ox * 0.08, zemin + 4.2, iyi.mz + oz * 0.08);
+    g.rotation.y = Math.atan2(ox, oz);
+    // İçerisi: sıcak, loş bir oda ışığı
+    const ic = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ color: 0x5a3418 }));
+    ic.position.z = -0.02;
+    g.add(ic);
+    const cerceve = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.8 });
+    for (const [w, h, x, y] of [[1.3, 0.08, 0, 0.78], [1.3, 0.12, 0, -0.78], [0.08, 1.6, -0.62, 0], [0.08, 1.6, 0.62, 0], [0.05, 1.5, 0, 0]]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), cerceve);
+      c.position.set(x, y, 0.02);
+      g.add(c);
+    }
+    // Yaşlı bir kadın: başörtüsü, şal, solgun yüz
+    const kadin = new THREE.Group();
+    kadin.position.set(0.18, -0.55, 0.12);
+    const sal = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 0.7, 12), new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 1 }));
+    sal.position.y = 0.3;
+    kadin.add(sal);
+    const yuz = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), new THREE.MeshStandardMaterial({ color: 0xc9b9a6, roughness: 0.8, emissive: 0x6a5040, emissiveIntensity: 0.9 }));
+    yuz.scale.set(0.9, 1.15, 0.9);
+    yuz.position.y = 0.8;
+    kadin.add(yuz);
+    const ortu = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), new THREE.MeshStandardMaterial({ color: 0x0d0c0b, roughness: 1 }));
+    ortu.position.y = 0.83;
+    ortu.rotation.x = -0.35;
+    kadin.add(ortu);
+    g.add(kadin);
+    // Mum ve ışığı
+    const mum = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd08a }));
+    mum.position.set(-0.25, -0.62, 0.1);
+    g.add(mum);
+    const isik = new THREE.PointLight(0xffa860, 3.5, 9, 1.6);
+    isik.position.set(-0.2, -0.3, 0.5);
+    g.add(isik);
+    this.dis.add(g);
+    this.nazife = { grup: g, kadin, isik, mum, ic, x: iyi.mx + ox * 4.5, z: iyi.mz + oz * 4.5, pencere: g.position.clone(), konustu: false };
+  }
+
+  _nazifeSifirla(konustu) {
+    const e = this.nazife;
+    if (!e) return;
+    e.konustu = konustu;
+    e.kadin.visible = !konustu;
+    e.mum.visible = !konustu;
+    e.isik.intensity = konustu ? 0 : 3.5;
+    e.ic.material.color.setHex(konustu ? 0x07080a : 0x5a3418);
+  }
+
+  /** Nazife ile konuşma: satırlar seslendirilir, oyuncu iki-üç yerde cevap seçer. */
+  async _nazifeKonus() {
+    const e = this.nazife;
+    if (!e || e.konustu || this.durum !== 'oyun') return;
+    e.konustu = true;
+    this.durum = 'kesit';
+    const o = this.oyuncu;
+    o.hareketEdebilir = false;
+    o.dondurmaBakisi = { x: e.pencere.x, z: e.pencere.z, y: e.pencere.y + 0.25, hiz: 3 };
+    this.girdi.birak();
+    this.arayuz.altyazi([], { kes: true });
+    for (const adim of this.m.nazife.konusma) {
+      if (Array.isArray(adim)) { await this.konus([adim]); continue; }
+      const i = await this.arayuz.secim(adim.sec.map(([metin]) => metin));
+      await this.konus(adim.sec[Math.max(0, i)][1]);
+    }
+    // Mum söner; pencere kararır.
+    await bekle(400);
+    this._nazifeSifirla(true);
+    this.ses.sigorta();
+    await this.konus(this.m.nazife.sonra);
+    o.dondurmaBakisi = null;
+    o.hareketEdebilir = true;
+    this.akil.darbe(0.03);
+    this.arayuz.hedef(this.m.hedef.eveGit);
+    this.durum = 'oyun';
+    this.girdi.kilitle();
+    this.saat.getDelta();
+    this._kaydet();
+  }
+
   // ---------------------------------------------------------------- menü
   _menuKamera() {
     // Menü arkasında: Kiremit Caddesi boyunca sisli bir bakış; caddenin ilerisinde o duruyor.
@@ -307,6 +431,7 @@ export class Oyun {
     this._ayarKaydet();
     this.girdi.hassasiyet = this.ayarlar.hassasiyet;
     this.ses.seviye(this.ayarlar.ses);
+    this._konusmaAyari();
     if (a === 'kalite') this._boyutla();
   }
 
@@ -321,6 +446,7 @@ export class Oyun {
       sure: this.oyunSuresi,
       yakalanma: this.yakalanma,
       akil: Math.max(0.35, this.akil.deger),
+      nazife: !!this.nazife?.konustu,
       kx: this.oyuncu.x, kz: this.oyuncu.z, yaw: this.oyuncu.yaw,
     }));
   }
@@ -346,6 +472,7 @@ export class Oyun {
     const sayfaSayisi = kayit?.sayfalar?.length || 0;
     this.akil.sifirla(kayit?.akil ?? 1, 1 - sayfaSayisi * 0.08);
     this.sanrilar.sifirla();
+    this._nazifeSifirla(!!kayit?.nazife);
     this.oyuncu.fenerAc(false);
     this.oyuncu.pil = 1;
     this.durum = 'oyun';
@@ -380,12 +507,18 @@ export class Oyun {
     this.sehir.m.cephe.userData.uniforms.uIsikOrani.value = 0.08;
     this.yolBaslangicUzakligi = Math.hypot(this.evKapisi.x - this.oyuncu.x, this.evKapisi.z - this.oyuncu.z);
     // Daha ilk adımdan, köşelerden ve çatılardan izleniyorsun.
-    this.varlik.uyandir('izleyici', 12);
+    this.varlik.uyandir('izleyici', 14);
     this.arayuz.hedef(this.m.hedef.eveGit);
     (async () => {
       await this.arayuz.bolum(this.m.bolum1);
-      await this.arayuz.altyazi(this.m.giris);
-      if (this.asama === ASAMA.YOL) this.arayuz.altyazi([['', this.girdi.dokunmatik ? this.m.ipucuHaritaDokunmatik : this.m.ipucuHarita]]);
+      await this.konus(this.m.giris);
+      if (this.asama !== ASAMA.YOL) return;
+      this.ses.titresim(2);
+      await bekle(2300);
+      if (this.asama !== ASAMA.YOL) return;
+      await this.konus(this.m.telefon, { telefon: true });
+      await this.konus(this.m.yolaDusus);
+      if (this.asama === ASAMA.YOL) this.konus([['', this.girdi.dokunmatik ? this.m.ipucuHaritaDokunmatik : this.m.ipucuHarita]]);
     })();
     this._kaydet();
   }
@@ -406,8 +539,9 @@ export class Oyun {
     this.arayuz.hedef(this.m.hedef.sigorta);
     this._kaydet();
     this.arayuz.altyazi([], { kes: true });
+    this.arayuz.bolum(this.m.bolum2);
     await bekle(1500);
-    this.arayuz.altyazi(this.m.ev.karanlik);
+    this.konus(this.m.ev.karanlik);
   }
 
   async _sayimBasla(kayit) {
@@ -428,7 +562,7 @@ export class Oyun {
     this.arayuz.altyazi([], { kes: true });
     if (!kayit || kayit.asama === ASAMA.EV) {
       await bekle(600);
-      this.arayuz.bolum(this.m.bolum2);
+      this.arayuz.bolum(this.m.bolum3);
     }
     this._kaydet();
   }
@@ -447,15 +581,17 @@ export class Oyun {
     if (d && this.durum === 'oyun') {
       this.durum = 'durdu';
       this.ses.duraklat(true);
+      this.konusma.duraklat(true);
       this.girdi.birak();
       this.arayuz.duraklat(true, {
         surdur: () => this.duraklat(false),
-        anaMenu: () => { this.arayuz.duraklat(false); this.ses.duraklat(false); this._menuGoster(); },
+        anaMenu: () => { this.arayuz.duraklat(false); this.ses.duraklat(false); this.konusma.duraklat(false); this.konusma.kes(); this._menuGoster(); },
         ayarDegisti: (a) => this._ayarDegisti(a),
       });
     } else if (!d && this.durum === 'durdu') {
       this.arayuz.duraklat(false);
       this.ses.duraklat(false);
+      this.konusma.duraklat(false);
       this.girdi.kilitle();
       this.durum = 'oyun';
       this.saat.getDelta();
@@ -474,6 +610,8 @@ export class Oyun {
         adaylar.push({ konum: n.konum, menzil: n.menzil, istem: this.m.istem[n.ad], eylem: () => this._evEylemi(n) });
       }
     } else if (this.asama === ASAMA.YOL) {
+      const e = this.nazife;
+      if (e && !e.konustu) adaylar.push({ konum: e.pencere, menzil: 11, istem: this.m.istem.konus, eylem: () => this._nazifeKonus() });
       const k = this.evKapisi;
       adaylar.push({ konum: new THREE.Vector3(k.kx, this.sehir.yukseklik(k.x, k.z) + 1.2, k.kz), menzil: 2.6, istem: this.m.istem.kapi, eylem: () => this._kapiyaGir() });
     } else if (this.asama >= ASAMA.SAYIM) {
@@ -513,14 +651,14 @@ export class Oyun {
         this.ses.sigorta();
         ev.isiklariAc(true);
         await bekle(1500);
-        this.arayuz.altyazi(this.m.ev.isiklar);
+        this.konus(this.m.ev.isiklar);
         this.evAdim = 'album';
         this.arayuz.hedef(this.m.hedef.albumBul);
         await bekle(5000);
         // Televizyon kendiliğinden açılır.
         ev.televizyon(true);
         this.ses.parazit(2.5, 0.12);
-        this.arayuz.altyazi(this.m.ev.televizyon);
+        this.konus(this.m.ev.televizyon);
         this.korkuDarbesi = 0.5;
         break;
       case 'televizyon':
@@ -529,28 +667,48 @@ export class Oyun {
         break;
       case 'foto':
         this.olaylar.add('foto');
-        this.arayuz.altyazi(this.m.ev.foto, { kes: true });
+        this.konus(this.m.ev.foto, { kes: true });
         break;
       case 'album': {
         this.evAdim = 'bekle';
         ev.album.visible = false;
         this.ses.kagit();
-        await this.arayuz.altyazi(this.m.ev.album, { kes: true });
+        await this.konus(this.m.ev.album, { kes: true });
         this.ses.titresim(3);
         await bekle(3400);
-        this.ses.sesliMesaj(22);
-        await this.arayuz.altyazi(this.m.ev.mesaj, { kes: true });
-        await this.arayuz.altyazi(this.m.ev.mesajSonrasi);
+        this.ses.parazit(1.2, 0.05);
+        await this.konus(this.m.ev.mesaj, { kes: true, telefon: true });
+        this.akil.darbe(0.08);
+        await this.konus(this.m.ev.mesajSonrasi);
         await bekle(800);
-        // Sokak kapısına üç kez değnek vurulur. Işıklar söner.
-        for (let i = 0; i < 3; i++) { this.ses.vurus(-0.35, 1, 1.2, 1.2); await bekle(900); }
-        this.arayuz.altyazi(this.m.ev.kapiVurus);
+        // Salonun penceresinde bir yüz. Işıklar titrer.
+        ev.disIsik.intensity = 0;
+        ev.pencereYuzu(true);
+        this.ses.takirti(-4.6, 1.6, -6.6);
+        ev.isiklariAc(false);
+        await bekle(120);
+        ev.isiklariAc(true);
+        await bekle(90);
+        ev.isiklariAc(false);
+        await bekle(160);
+        ev.isiklariAc(true);
         this.korkuDarbesi = 1;
-        await bekle(1200);
+        this.akil.darbe(0.06);
+        await this.konus(this.m.ev.pencere);
+        await bekle(600);
+        ev.pencereYuzu(false);
+        await bekle(900);
+        // Sokak kapısına üç kez vurulur ve babaannesinin sesiyle seslenir.
+        for (let i = 0; i < 3; i++) { this.ses.vurus(-0.35, 1, 1.2, 1.2); await bekle(900); }
+        this.konus(this.m.ev.kapiVurus);
+        await bekle(1500);
+        await this.konus(this.m.ev.kapidaki, { kes: true });
+        this.korkuDarbesi = 1;
+        await bekle(700);
         this.ses.sigorta();
         ev.isiklariAc(false);
         ev.televizyon(false);
-        ev.disIsik.intensity = 0;
+        this.konus(this.m.ev.kapiSonrasi);
         this.evAdim = 'cik';
         this.arayuz.hedef(this.m.hedef.disariCik);
         break;
@@ -569,7 +727,7 @@ export class Oyun {
   async _kapiyaGir() {
     this.olaylar.add('kapi');
     this.oyuncu.hareketEdebilir = false;
-    this.arayuz.altyazi(this.m.yolda.kapida, { kes: true });
+    this.konus(this.m.yolda.kapida, { kes: true });
     await bekle(2600);
     this.ses.carpma(this.evKapisi.kx, this.oyuncu.y + 1, this.evKapisi.kz, 0.4);
     await this.arayuz.kararma(1, 1.2);
@@ -595,7 +753,7 @@ export class Oyun {
     this.akil.darbe(0.04);
     if (n === 4) {
       this.asama = ASAMA.SAFAK;
-      this.arayuz.bolum(this.m.bolum3);
+      this.arayuz.bolum(this.m.bolum4);
       this.ses.can(-96, 20, -51, 2);
     } else if (n === 2) {
       // Sayfayı okurken o da seni okuyordu: yakın bir köşeden bakıyor.
@@ -619,15 +777,19 @@ export class Oyun {
         setTimeout(() => { this.son.parazit = 0; }, 350);
         this.gorulmeSayisi = (this.gorulmeSayisi || 0) + 1;
         this.akil.darbe(this.asama >= ASAMA.SAYIM ? 0.08 : 0.045);
-        if (this.varlikGorulunce) this.varlikGorulunce(v);
+        if (this.gorulmeSayisi === 1) setTimeout(() => this.konus(this.m.yolda.ilkGorus), 900);
         break;
-      case 'fisilti': { const f = this.ses.fisilti(v.x, v.y + 1.8, v.z); setTimeout(() => f.dur(), 2600); if (this.varlikFisildayinca) this.varlikFisildayinca(v); break; }
+      case 'fisilti': { const f = this.ses.fisilti(v.x, v.y + 1.8, v.z); setTimeout(() => f.dur(), 2600); break; }
       case 'duydu': this.ses.hirilti(k.x, k.y + 1.6, k.z, 1.8); break;
       case 'dustu': this.ses.carpma(v.x, this.sehir.yukseklik(v.x, v.z), v.z, 0.5); break;
       case 'yakaladi': this._yakalandi(); break;
     }
   }
 
+  /**
+   * Yakalandın: önünde dikilir ve bir soru sorar. Cevabında "kara" geçerse bırakır.
+   * Her soru bir kez sorulur; sorular bitince ya da akıl çok azaldığında sormaz.
+   */
   async _yakalandi() {
     if (this.durum !== 'oyun') return;
     this.durum = 'kesit';
@@ -635,21 +797,69 @@ export class Oyun {
     const o = this.oyuncu, b = this.varlik;
     // Oyuncunun tam önünde dikilir; kamera yüzüne kilitlenir.
     const f = o.ileri();
-    b.x = o.x + f.x * 1.05; b.z = o.z + f.z * 1.05;
+    b.x = o.x + f.x * 1.25; b.z = o.z + f.z * 1.25;
     b.y = this.sehir.yukseklik(b.x, b.z);
     b.yon = Math.atan2(-(o.x - b.x), -(o.z - b.z));
     b.model.visible = true;
     for (let i = 0; i < 30; i++) b._canlandir(1 / 30, 0, o);
     const kafa = new THREE.Vector3();
     b.model.userData.kafa.getWorldPosition(kafa);
-    o.dondurmaBakisi = { x: kafa.x, z: kafa.z, y: kafa.y + 0.12, hiz: 25 };
-    this.ses.hirilti(b.x, kafa.y, b.z, 1.4);
+    o.dondurmaBakisi = { x: kafa.x, z: kafa.z, y: kafa.y + 0.05, hiz: 25 };
     o.hareketEdebilir = false;
     o.fenerAc(true);
+    // Fener yüzünü yakmasın: titrek ve kısık.
+    const eskiGuc = o.fenerGucu;
+    o.fenerGucu = 0.18;
+    b.model.userData.yuzIsigi.intensity = 0.6;
     this.ses.korkutma();
-    this.son.kirmizi = 0.22;
+    this.ses.hirilti(b.x, kafa.y, b.z, 1.4);
+    this.son.kirmizi = 0.18;
+    this.son.parazit = 0.8;
+    this.akil.darbe(0.12);
+    // Kamera yüzüne yakınlaşır.
+    this.kamera.fov = 46;
+    this.kamera.updateProjectionMatrix();
+    await bekle(900);
+    this.son.parazit = 0.06;
+    this.son.kirmizi = 0.07;
+
+    this.sorulanlar = this.sorulanlar || new Set();
+    const sorular = this.m.bilmece.sorular.map((q, i) => ({ ...q, i })).filter((q) => !this.sorulanlar.has(q.i));
+    let kurtuldu = false;
+    if (sorular.length && this.akil.deger > 0.08) {
+      const q = sorular[0];
+      this.sorulanlar.add(q.i);
+      this.girdi.birak();
+      await this.konus([...this.m.bilmece.giris, ['o', q.soru]], { kes: true });
+      // Doğru cevabın yeri her seferinde değişir.
+      const secenekler = [q.dogru, ...q.yanlis].map((metin, k) => ({ metin, dogru: k === 0, r: Math.random() })).sort((x, y) => x.r - y.r);
+      const i = await this.arayuz.secim(secenekler.map((s) => s.metin), { sure: 9, baslik: q.soru });
+      if (i >= 0) await this.konus([['sen', secenekler[i].metin]]);
+      kurtuldu = i >= 0 && secenekler[i].dogru;
+    } else if (!sorular.length) {
+      await this.konus(this.m.bilmece.bittiyse, { kes: true });
+    }
+
+    o.fenerGucu = eskiGuc;
+    b.model.userData.yuzIsigi.intensity = 2.2;
+    this.kamera.fov = 72;
+    this.kamera.updateProjectionMatrix();
+    if (kurtuldu) {
+      this.son.kirmizi = 0;
+      this.son.parazit = 0;
+      o.dondurmaBakisi = null;
+      o.hareketEdebilir = true;
+      b.birak(o, 24);
+      this.konus(this.m.bilmece.dogruysa);
+      this.durum = 'oyun';
+      this.girdi.kilitle();
+      this.saat.getDelta();
+      this._kaydet();
+      return;
+    }
+    this.ses.ciglik(b.x, kafa.y, b.z, 1.2);
     this.son.parazit = 1;
-    await bekle(1300);
+    await bekle(700);
     await this.arayuz.kararma(1, 0.15);
     this.son.kirmizi = 0;
     this.son.parazit = 0;
@@ -661,10 +871,9 @@ export class Oyun {
     this.arayuz.olum(this._alinanSayisi() + this.yakalanma, {
       yeniden: () => { this.arayuz.kararma(1, 0.01); this.basla(this._kayitOku()); },
       anaMenu: () => { this.arayuz.kararma(0, 0.5); this._menuGoster(); },
-    });
+    }, 'yakalandi');
   }
 
-  /** Akıl tükendi: sesler içeri alır. */
   async _akliYitirdi() {
     if (this.durum !== 'oyun') return;
     this.durum = 'kesit';
@@ -696,11 +905,12 @@ export class Oyun {
     this.asama = ASAMA.SON;
     const o = this.oyuncu;
     o.hareketEdebilir = false;
-    await this.arayuz.altyazi(this.m.son.iskele, { kes: true });
+    this.arayuz.hedef(this.m.hedef.karar);
+    await this.konus(this.m.son.iskele, { kes: true });
     // Arkanda, çok yakında belirir.
     const f = o.ileri();
     const v = this.varlik;
-    v.x = o.x - f.x * 4; v.z = o.z - f.z * 4;
+    v.x = o.x - f.x * 3.2; v.z = o.z - f.z * 3.2;
     v.y = this.sehir.yukseklik(v.x, v.z);
     v.yon = Math.atan2(-(o.x - v.x), -(o.z - v.z));
     v.model.visible = true;
@@ -708,11 +918,32 @@ export class Oyun {
     for (let i = 0; i < 3; i++) { this.ses.toynak(v.x, o.y, v.z, false); await bekle(700); }
     this.ses.hirilti(v.x, o.y + 2, v.z, 2.2);
     this.girdi.birak();
-    const secim = await this.arayuz.karar([['E', this.m.istem.at], ['Q', this.m.istem.sakla]]);
-    const tur = secim === 0 ? 'iyi' : 'kotu';
-    if (tur === 'iyi') { this.ses.carpma(o.x, -0.5, o.z, 0.3); this.ses.vapur(0.8); }
-    else this.ses.ciglik(o.x, o.y + 1.8, o.z, 0.8);
-    await this.arayuz.kararma(1, 3);
+    await this.konus(this.m.son.cagri);
+    let secim = await this.arayuz.secim(this.m.son.secenekler, { sure: 10 });
+    if (secim < 0) {
+      await this.konus(this.m.son.israr);
+      secim = await this.arayuz.secim(this.m.son.secenekler, { sure: 8 });
+    }
+    const tur = secim === 1 ? 'kotu' : 'iyi';
+    if (tur === 'iyi') {
+      this.ses.vapur(0.9);
+      this.ses.carpma(o.x, -0.5, o.z, 0.3);
+      this.sisRengi.set(0x3a3846);
+      v.uyut();
+    } else {
+      // Döner: yüz yüze.
+      const kafa = new THREE.Vector3();
+      v.model.userData.kafa.getWorldPosition(kafa);
+      o.dondurmaBakisi = { x: kafa.x, z: kafa.z, y: kafa.y + 0.1, hiz: 6 };
+      await bekle(700);
+      this.ses.korkutma();
+      this.son.parazit = 1;
+      this.son.kirmizi = 0.2;
+      await bekle(600);
+    }
+    await this.arayuz.kararma(1, tur === 'iyi' ? 3 : 0.2);
+    this.son.parazit = 0; this.son.kirmizi = 0;
+    o.dondurmaBakisi = null;
     this.durum = 'son';
     depo.sil(KAYIT);
     const dk = Math.floor(this.oyunSuresi / 60), sn = Math.floor(this.oyunSuresi % 60);
@@ -735,11 +966,16 @@ export class Oyun {
     if (this.asama === ASAMA.YOL) {
       const kalan = Math.hypot(this.evKapisi.x - o.x, this.evKapisi.z - o.z);
       const ilerleme = 1 - kalan / this.yolBaslangicUzakligi;
-      this._olay('vapur', this.oyunSuresi > 22, () => { this.ses.vapur(0.7); this.arayuz.altyazi(this.m.yolda.vapur); });
+      this._olay('vapur', this.oyunSuresi > 40, () => { this.ses.vapur(0.7); this.konus(this.m.yolda.vapur); });
+      const e = this.nazife;
+      if (e && !e.konustu) {
+        const de = Math.hypot(e.x - o.x, e.z - o.z);
+        this._olay('nazifeSeslenis', de < 22, () => { this.konus(this.m.nazife.seslenis, { kes: true }); this.arayuz.hedef(this.m.hedef.nazife); });
+      }
       this._olay('marti1', this.oyunSuresi > 10, () => this.ses.marti(o.x + 30, 15, o.z - 40));
-      this._olay('sis', ilerleme > 0.35, () => { this.hedefSis = 0.024; this.arayuz.altyazi(this.m.yolda.sis); });
+      this._olay('sis', ilerleme > 0.35, () => { this.hedefSis = 0.024; this.konus(this.m.yolda.sis); });
       this._olay('kopek', ilerleme > 0.5, () => this.ses.kopek(o.x - 120, 10, o.z + 80));
-      this._olay('uzakGulme', ilerleme > 0.6, () => { const f = o.ileri(); this.ses.gulme(o.x - f.x * 35 + 10, o.y + 6, o.z - f.z * 35); });
+      this._olay('uzakGulme', ilerleme > 0.6, () => { const f = o.ileri(); this.ses.gulme(o.x - f.x * 9 + 3, o.y + 3, o.z - f.z * 9); setTimeout(() => this.konus(this.m.yolda.gulme), 1400); });
       this._olay('lambalar', ilerleme > 0.72, () => this._lambalariSondur());
       this._olay('siluet', ilerleme > 0.82, () => this._siluet());
       if (this.hedefSis) this.dis.fog.density += (this.hedefSis - this.dis.fog.density) * dt * 0.2;
@@ -766,7 +1002,7 @@ export class Oyun {
   }
 
   _lambalariSondur() {
-    this.arayuz.altyazi(this.m.yolda.lamba);
+    this.konus(this.m.yolda.lamba);
     const o = this.oyuncu;
     const yakin = this.sehir.acikLambalar
       .map((l) => ({ l, d: Math.hypot(l.x - o.x, l.z - o.z) }))
@@ -794,6 +1030,7 @@ export class Oyun {
     if (!this.varlik.gozetle(this.oyuncu, { rMin: 22, rMax: 40, catiOrani: 0.3 })) return;
     this.varlik.izlemeSuresi = 6;
     this.korkuDarbesi = 0.6;
+    setTimeout(() => this.konus(this.m.yolda.siluet), 1800);
   }
 
   // ---------------------------------------------------------------- ana döngü
