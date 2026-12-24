@@ -20,7 +20,12 @@ html, body { margin: 0; height: 100%; background: var(--gece); overflow: hidden;
 #yukleme .cubuk { width: min(320px, 70vw); height: 2px; background: rgba(255,255,255,0.12); }
 #yukleme .dolgu { height: 100%; width: 0; background: var(--yazi); transition: width 0.3s; }
 #yukleme p, .kucuk { font-size: 13px; letter-spacing: 0.12em; color: var(--soluk); text-transform: uppercase; }
-#menu { background: radial-gradient(ellipse at center, rgba(0,0,0,0.15), rgba(0,0,0,0.75)); }
+#menu { background: linear-gradient(90deg, rgba(0,0,0,0.78), rgba(0,0,0,0.25) 55%, rgba(0,0,0,0.05)); align-items: flex-start; padding-left: 9vw; }
+#menu .baslik { text-align: left; margin-left: 0; font-size: clamp(34px, 5.6vw, 72px); }
+#menu .dugmeler { align-items: flex-start; }
+#menu .dugmeler button { padding-left: 0; }
+#menu .alt-not { text-align: left; left: 9vw; }
+@media (max-width: 700px) { #menu { padding-left: 7vw; } #menu .alt-not { left: 7vw; right: 7vw; } }
 .baslik { font-family: Georgia, "Times New Roman", serif; font-weight: normal; font-size: clamp(38px, 7vw, 86px);
   letter-spacing: 0.32em; margin: 0 0 6px 0.32em; color: #ddd6c4; text-shadow: 0 0 24px rgba(0,0,0,0.9); text-align: center; }
 .altbaslik { font-size: 14px; letter-spacing: 0.4em; color: var(--soluk); margin-bottom: 48px; text-transform: uppercase; }
@@ -54,7 +59,7 @@ html, body { margin: 0; height: 100%; background: var(--gece); overflow: hidden;
 #pil { right: 26px; bottom: 4vh; font-size: 12px; letter-spacing: 0.1em; color: var(--soluk); transition: opacity 0.6s; }
 #bolum { left: 0; right: 0; top: 38%; text-align: center; font-family: Georgia, serif; font-size: clamp(22px, 3.4vw, 38px); letter-spacing: 0.35em;
   text-shadow: 0 0 10px #000; transition: opacity 2s; text-transform: uppercase; }
-#kararma { inset: 0; background: #000; transition: opacity 1.2s; pointer-events: none; }
+#kararma { inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; pointer-events: none; }
 
 /* defter sayfası */
 #sayfa { background: rgba(0,0,0,0.7); }
@@ -91,13 +96,13 @@ html, body { margin: 0; height: 100%; background: var(--gece); overflow: hidden;
 .dokunmatik button { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.35) center/30px no-repeat;
   pointer-events: auto; touch-action: none; }
 .dokunmatik button.basili { background-color: rgba(255,255,255,0.2); }
-.dk-fener { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M9 2h6v5l-2 3v12h-2V10L9 7z'/%3E%3C/svg%3E"); }
-.dk-kos { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M5 12h11M12 6l6 6-6 6'/%3E%3C/svg%3E"); }
-.dk-egil { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
-.dk-etk { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E"); }
-.dk-harita, .dk-durdur { position: absolute; top: 16px; width: 46px !important; height: 46px !important; background-size: 22px !important; }
-.dk-harita { right: 74px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'/%3E%3C/svg%3E"); }
-.dk-durdur { right: 18px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.8'%3E%3Cpath d='M9 6v12M15 6v12'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-fener { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M9 2h6v5l-2 3v12h-2V10L9 7z'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-kos { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M5 12h11M12 6l6 6-6 6'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-egil { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-etk { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-harita, .dokunmatik .dk-durdur { position: absolute; top: 16px; width: 46px !important; height: 46px !important; background-size: 22px !important; }
+.dokunmatik .dk-harita { right: 74px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.6'%3E%3Cpath d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'/%3E%3C/svg%3E"); }
+.dokunmatik .dk-durdur { right: 18px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9e4d8' stroke-width='1.8'%3E%3Cpath d='M9 6v12M15 6v12'/%3E%3C/svg%3E"); }
 @media (pointer: coarse) {
   #hedef { top: 14px; left: 14px; font-size: 13px; max-width: 55vw; }
   #saat { display: none; }
