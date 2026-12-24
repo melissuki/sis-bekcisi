@@ -758,7 +758,7 @@ export class Oyun {
 
   _dongu() {
     // sabitDt: tanıtım videosu gibi kare kare kayıtlar için sabit adım.
-    const dt = this.sabitDt || Math.min(0.05, this.saat.getDelta());
+    const dt = this.sabitDt || Math.min(0.1, this.saat.getDelta());
     this.zaman += dt;
     const t = this.zaman;
 

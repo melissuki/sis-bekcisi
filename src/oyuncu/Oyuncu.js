@@ -1,7 +1,7 @@
 // Birinci şahıs oyuncu: yürüme, koşma, eğilme, kafa sallanması, el feneri ve çıkardığı ses.
 import * as THREE from 'three';
 
-const YURUME = 1.75, KOSMA = 4.3, EGILME = 0.95;
+const YURUME = 2.8, KOSMA = 5.6, EGILME = 1.5;
 const GOZ = 1.62, EGIK_GOZ = 1.05;
 export const OYUNCU_YARICAP = 0.32;
 
@@ -129,7 +129,7 @@ export class Oyuncu {
     const yatayHiz = this.hiz;
     if (yatayHiz > 0.2) {
       const onceki = this.adimFazi;
-      this.adimFazi += dt * yatayHiz * (this.kosuyor ? 1.45 : 1.85);
+      this.adimFazi += dt * yatayHiz * (this.kosuyor ? 1.45 : 2.1);
       if (Math.floor(onceki / Math.PI) !== Math.floor(this.adimFazi / Math.PI) && this.adimSesi) {
         this.adimSesi(this.kosuyor ? 1 : this.egik ? 0.25 : 0.55, this.kosuyor);
       }
