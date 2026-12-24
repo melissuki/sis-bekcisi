@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+ <bounds minlat="41.0000" minlon="29.0000" maxlat="41.0020" maxlon="29.0030"/>
+ <node id="1" lat="41.0010" lon="29.0010"/>
+ <node id="2" lat="41.0010" lon="29.0012"/>
+ <node id="3" lat="41.0012" lon="29.0012"/>
+ <node id="4" lat="41.0012" lon="29.0010"/>
+ <node id="5" lat="41.0005" lon="29.0000"/>
+ <node id="6" lat="41.0005" lon="29.0030"/>
+ <node id="7" lat="41.0018" lon="29.0030"/>
+ <node id="8" lat="41.0018" lon="29.0000"/>
+ <node id="9" lat="41.0008" lon="29.0005"><tag k="natural" v="tree"/></node>
+ <node id="10" lat="41.0014" lon="29.0020"><tag k="amenity" v="ferry_terminal"/><tag k="name" v="Deneme &amp; İskelesi"/></node>
+ <way id="100">
+  <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>
+  <tag k="building" v="mosque"/><tag k="name" v="Deneme Camii"/>
+ </way>
+ <way id="101">
+  <nd ref="5"/><nd ref="6"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Deneme Sokak"/>
+ </way>
+ <way id="102">
+  <nd ref="8"/><nd ref="7"/>
+  <tag k="natural" v="coastline"/>
+ </way>
+</osm>
