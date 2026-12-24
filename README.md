@@ -17,6 +17,8 @@ The look is a lo-fi night-time video recording: low internal resolution, grain, 
 | ![Under the street lamp](docs/ekran/06-lamba.jpg) | ![Losing your mind](docs/ekran/07-akil.jpg) |
 | ![On all fours](docs/ekran/08-kovalama.jpg) | ![Is the cauldron boiling?](docs/ekran/09-bilmece.jpg) |
 
+**Play in your browser:** https://sis-bekcisi.vercel.app (desktop, headphones recommended)
+
 Trailer: [`docs/tanitim.mp4`](docs/tanitim.mp4)
 
 ## Story
@@ -106,6 +108,8 @@ Tarayıcıda çalışan, 24 Aralık gecesi **Balat ve Fener'in gerçek sokaklar�
 Sokaklarda dolaşan şey **Karakoncolos**: Balkanlar'da ve Anadolu'da anlatılan, yılın en uzun gecelerinde çıkıp kapıları çaldığına ve insanı sevdiği birinin sesiyle adından çağırdığına inanılan eski bir kış inancı. Oyunun hikayesi ve karakterleri özgündür, yalnızca bu inançtan esinlenir.
 
 Görüntü, eski bir gece video kaydı gibi: düşük çözünürlük, gren, renk kayması, kaset bozulmaları ve titreşim deseni. Dokuların, yaratığın ve seslerin hepsi kodla üretilir; projede tek bir resim, model ya da ses dosyası yok. Konuşmalar tarayıcının konuşma sentezi ile seslendirilir.
+
+**Tarayıcıda oyna:** https://sis-bekcisi.vercel.app (masaüstü, kulaklık önerilir)
 
 Tanıtım videosu: [`docs/tanitim.mp4`](docs/tanitim.mp4)
 
