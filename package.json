@@ -1,0 +1,22 @@
+{
+  "name": "sis-bekcisi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A first-person horror game set in the real streets of Balat, Istanbul, built from OpenStreetMap data with Three.js.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "harita": "node araclar/donustur.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
