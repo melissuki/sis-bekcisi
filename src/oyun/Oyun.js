@@ -121,9 +121,9 @@ export class Oyun {
     s.background = this.sisRengi.clone();
     s.fog = new THREE.FogExp2(this.sisRengi.clone(), 0.02);
     s.add(this.sehir.grup);
-    this.gokIsigi = new THREE.HemisphereLight(0x2c3a55, 0x0b0907, 0.32);
+    this.gokIsigi = new THREE.HemisphereLight(0x34435f, 0x0d0b09, 0.55);
     s.add(this.gokIsigi);
-    this.ay = new THREE.DirectionalLight(0x8ea3c7, 0.22);
+    this.ay = new THREE.DirectionalLight(0x8ea3c7, 0.35);
     this.ay.position.set(-300, 400, -200);
     s.add(this.ay);
     // Sokak lambası ışık havuzu: yalnızca oyuncuya en yakın lambalar gerçek ışık yayar.
@@ -248,14 +248,24 @@ export class Oyun {
 
   // ---------------------------------------------------------------- menü
   _menuKamera() {
-    // Menü arkasında: Kiremit Caddesi'nde sisli bir gece, uzakta bekçi yürüyor.
-    const k = this.evKapisi;
-    this.menuNokta = { x: k.x + k.ox * 2, z: k.z + k.oz * 2 };
+    // Menü arkasında: Kiremit Caddesi boyunca sisli bir bakış; caddenin ilerisinde bekçi duruyor.
+    const cadde = this.semt.yollar.find((y) => y.ad && /Kiremit/i.test(y.ad) && y.p.length >= 6) || this.semt.yollar[0];
+    const p = cadde.p;
+    const i = Math.floor(p.length / 4) * 2;
+    const ax = p[i], az = p[i + 1];
+    // Kamera noktasından cadde boyunca ~26 m ileri yürü.
+    let kalan = 26, bx = ax, bz = az;
+    for (let k = i; k + 3 < p.length && kalan > 0; k += 2) {
+      const L = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
+      const t = Math.min(1, kalan / L);
+      bx = p[k] + (p[k + 2] - p[k]) * t; bz = p[k + 1] + (p[k + 3] - p[k + 1]) * t;
+      kalan -= L;
+    }
+    this.menuNokta = { x: ax, z: az };
     this.menuBekci = bekciModeli();
     this.dis.add(this.menuBekci);
-    const n = this.ag.rastgeleDugum(k.x, k.z, 30, 45, rastgele(3));
-    this.menuBekci.position.set(this.ag.x[n], this.sehir.yukseklik(this.ag.x[n], this.ag.z[n]), this.ag.z[n]);
-    this.menuBekci.rotation.y = Math.atan2(-(k.x - this.ag.x[n]), -(k.z - this.ag.z[n]));
+    this.menuBekci.position.set(bx, this.sehir.yukseklik(bx, bz), bz);
+    this.menuBekci.rotation.y = Math.atan2(-(ax - bx), -(az - bz));
   }
 
   _menuGoster() {
@@ -747,9 +757,9 @@ export class Oyun {
     if (this.durum === 'menu' || this.durum === 'yukleniyor') {
       // Menü kamerası: kapının önünde yavaşça dönen, sisli bir bakış.
       const p = this.menuNokta;
-      const a = t * 0.04;
-      this.kamera.position.set(p.x + Math.sin(a) * 1.5, this.sehir.yukseklik(p.x, p.z) + 1.7, p.z + Math.cos(a) * 1.5);
-      this.kamera.lookAt(this.menuBekci.position.x, this.menuBekci.position.y + 1.6, this.menuBekci.position.z);
+      const a = t * 0.05;
+      this.kamera.position.set(p.x + Math.sin(a) * 0.4, this.sehir.yukseklik(p.x, p.z) + 1.65 + Math.sin(t * 0.6) * 0.03, p.z + Math.cos(a * 0.7) * 0.4);
+      this.kamera.lookAt(this.menuBekci.position.x + Math.sin(t * 0.13) * 1.5, this.menuBekci.position.y + 1.4, this.menuBekci.position.z);
       this.menuBekci.rotation.z = Math.sin(t * 0.7) * 0.03;
       this.sehir.guncelle(t);
       this.oyuncu.x = p.x; this.oyuncu.z = p.z;
