@@ -69,7 +69,7 @@ void main() {
 
   // gren
   float g = h21(uv * uCozunurluk + fract(uZaman * 7.13) * 91.7) - 0.5;
-  c += g * (0.045 + bozulma * 0.08);
+  c += g * (0.034 + bozulma * 0.08);
   c += bandYakin * 0.06 * (h21(uv * 300.0 + uZaman) - 0.5);
 
   // vinyet
