@@ -126,7 +126,7 @@ export function karakoncolosModeli() {
   const r = tohum(1974);
   const d = dokular();
   const deri = new THREE.MeshStandardMaterial({ color: 0x8a7f78, map: d?.deri ?? null, roughness: 0.92 });
-  const yuzM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: d?.yuz ?? null, roughness: 0.75, emissive: 0xffffff, emissiveMap: d?.yuz ?? null, emissiveIntensity: 0.16 });
+  const yuzM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: d?.yuz ?? null, roughness: 0.75, emissive: 0xffffff, emissiveMap: d?.yuz ?? null, emissiveIntensity: 0.3 });
   const kil = new THREE.MeshStandardMaterial({ color: 0x0b0908, roughness: 1, side: THREE.DoubleSide });
   const kara = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const dis = new THREE.MeshStandardMaterial({ color: 0xc9bb93, roughness: 0.5 });
@@ -379,7 +379,7 @@ export function karakoncolosModeli() {
   for (const goz of gozler) goz.castShadow = false;
   g.userData = { kalca, govde, boyun, kafa, cene, gozler, solKol, sagKol, solBacak, sagBacak, ustDisler };
   // Yüzüne, nereden geldiği belirsiz soğuk bir ışık düşer: karanlıkta yalnızca yüzü seçilir.
-  const yuzIsigi = new THREE.PointLight(0x9fb4d0, 2.2, 3.2, 2);
+  const yuzIsigi = new THREE.PointLight(0x9fb4d0, 3.2, 4.2, 2);
   yuzIsigi.position.set(0, 0.25, -0.55);
   kafa.add(yuzIsigi);
   g.userData.yuzIsigi = yuzIsigi;

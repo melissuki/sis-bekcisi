@@ -393,7 +393,7 @@ export class Oyun {
     const i = Math.floor(p.length / 4) * 2;
     const ax = p[i], az = p[i + 1];
     // Kamera noktasından cadde boyunca ~26 m ileri yürü.
-    let kalan = 26, bx = ax, bz = az;
+    let kalan = 16, bx = ax, bz = az;
     for (let k = i; k + 3 < p.length && kalan > 0; k += 2) {
       const L = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
       const t = Math.min(1, kalan / L);
@@ -841,7 +841,7 @@ export class Oyun {
     }
 
     o.fenerGucu = eskiGuc;
-    b.model.userData.yuzIsigi.intensity = 2.2;
+    b.model.userData.yuzIsigi.intensity = 3.2;
     this.kamera.fov = 72;
     this.kamera.updateProjectionMatrix();
     if (kurtuldu) {
