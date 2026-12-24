@@ -1,6 +1,7 @@
 // Oyunun bütün sesleri Web Audio API ile gerçek zamanlı sentezlenir: ses dosyası yok.
-// Rüzgar, Haliç'in kıyıya vuruşu, arnavut kaldırımında ayak sesleri, bekçinin değneği
-// ve düdüğü, uzak vapur, martılar, köpekler... Konumlu sesler HRTF ile kulaklıkta yön verir.
+// Rüzgar, Haliç'in kıyıya vuruşu, arnavut kaldırımında ayak sesleri, Karakoncolos'un toynakları,
+// çığlığı, hırıltısı ve diş takırtısı, uzak vapur, martılar, köpekler...
+// Konumlu sesler HRTF ile kulaklıkta yön verir.
 
 export class Ses {
   constructor() {
@@ -227,7 +228,7 @@ export class Ses {
     this._ton(hedef, t, { frek: icerde ? 95 : 130, bitis: 60, sure: 0.07, guc: 0.35 * siddet });
   }
 
-  /** Bekçinin değneği taşa vurur: tok bir tahta sesi ve sokakta yankılanan çıt. */
+  /** Bir nesnenin taşa vuruşu: tok bir tahta sesi ve sokakta yankılanan çıt (kapı, kepenk). */
   vurus(x, y, z, guc = 0.8) {
     if (!this.hazir) return;
     const t = this.ctx.currentTime;
@@ -237,29 +238,116 @@ export class Ses {
     this._ton(p, t, { frek: 180, bitis: 90, sure: 0.12, guc: 0.4 * guc });
   }
 
-  /** Bekçi düdüğü: tiz, titreşimli iki üfleme. */
-  duduk(x, y, z) {
+  /** Karakoncolos'un adımı: keçi toynağının taşa çarpışı; koşarken avuçlarının şaplağı da. */
+  toynak(x, y, z, kosu = false) {
     if (!this.hazir) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const p = this._konumlu(x, y, z, { ref: 8, rolloff: 0.6, yanki: 0.9 });
-    for (const [bas, sure] of [[0, 0.32], [0.42, 0.9]]) {
-      const o = ctx.createOscillator();
-      o.frequency.value = 2850;
-      const m = ctx.createOscillator();
-      m.frequency.value = 34;
-      const mg = ctx.createGain(); mg.gain.value = 260;
-      m.connect(mg).connect(o.frequency);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t + bas);
-      g.gain.exponentialRampToValueAtTime(0.35, t + bas + 0.02);
-      g.gain.setValueAtTime(0.35, t + bas + sure - 0.05);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + bas + sure);
-      o.connect(g).connect(p);
-      o.start(t + bas); m.start(t + bas);
-      o.stop(t + bas + sure + 0.05); m.stop(t + bas + sure + 0.05);
-      this._gurultuPatlamasi(p, t + bas, { frek: 3000, q: 2, sure, guc: 0.05 });
+    const t = this.ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: kosu ? 5 : 3, rolloff: 1.15, yanki: 0.6 });
+    const g = kosu ? 1 : 0.6;
+    this._gurultuPatlamasi(p, t, { frek: 3300 + Math.random() * 800, q: 12, sure: 0.02, guc: 0.9 * g });
+    this._ton(p, t, { frek: 1250, bitis: 700, sure: 0.04, guc: 0.35 * g, tur: 'square' });
+    this._ton(p, t, { frek: 140, bitis: 60, sure: 0.1, guc: 0.4 * g });
+    if (kosu) {
+      // ikinci toynak ve avuç şaplağı, hemen ardından
+      this._gurultuPatlamasi(p, t + 0.07, { frek: 2900, q: 10, sure: 0.02, guc: 0.7 });
+      this._gurultuPatlamasi(p, t + 0.16, { frek: 900, q: 0.8, sure: 0.05, guc: 0.6 });
+      this._gurultuPatlamasi(p, t + 0.2, { frek: 1100, q: 0.8, sure: 0.04, guc: 0.45 });
     }
+  }
+
+  /** Avı görünce attığı çığlık: insan sesine benzeyip benzemeyen, kırık ve yükselen. */
+  ciglik(x, y, z, guc = 1) {
+    if (!this.hazir) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 10, rolloff: 0.7, yanki: 1.2 });
+    const g = ctx.createGain(); g.gain.value = 0.55 * guc;
+    // formant süzgeçleri: "aaa" ile "iii" arası
+    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 850; f1.Q.value = 5;
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 2300; f2.Q.value = 7;
+    f2.frequency.linearRampToValueAtTime(3100, t + 1.4);
+    g.connect(f1).connect(p); g.connect(f2).connect(p);
+    for (const [taban, kayma] of [[620, 1.0], [655, 1.04], [930, 0.97], [1240, 1.02]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(taban * 0.6, t);
+      o.frequency.exponentialRampToValueAtTime(taban * 1.35 * kayma, t + 0.35);
+      o.frequency.exponentialRampToValueAtTime(taban * 1.05 * kayma, t + 1.6);
+      const v = ctx.createOscillator(); v.frequency.value = 9 + Math.random() * 6;
+      const vg = ctx.createGain(); vg.gain.value = taban * 0.06;
+      v.connect(vg).connect(o.frequency);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0.0001, t);
+      e.gain.exponentialRampToValueAtTime(0.4, t + 0.08);
+      e.gain.setValueAtTime(0.4, t + 1.2);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      o.connect(e).connect(g);
+      o.start(t); v.start(t); o.stop(t + 1.9); v.stop(t + 1.9);
+    }
+    this._gurultuPatlamasi(g, t, { frek: 2600, q: 0.8, sure: 1.6, guc: 0.5 });
+  }
+
+  /** Yakından gelen hırıltılı nefes. */
+  hirilti(x, y, z, sure = 1.6) {
+    if (!this.hazir) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 2, rolloff: 1.6, yanki: 0.3 });
+    const s = this._kaynak(this.kahve, false);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.6;
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 48;
+    const og = ctx.createGain(); og.gain.value = 0.35;
+    const am = ctx.createGain(); am.gain.value = 0;
+    o.connect(og).connect(am.gain);
+    const e = ctx.createGain();
+    e.gain.setValueAtTime(0.0001, t);
+    e.gain.exponentialRampToValueAtTime(1.2, t + sure * 0.4);
+    e.gain.exponentialRampToValueAtTime(0.0001, t + sure);
+    s.connect(f).connect(am).connect(e).connect(p);
+    s.start(t, Math.random() * 3, sure + 0.1); o.start(t); o.stop(t + sure + 0.1);
+  }
+
+  /** Diş takırtısı: gözetlerken çenesini hızlı hızlı vurur. */
+  takirti(x, y, z) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 3, rolloff: 1.3, yanki: 0.5 });
+    const kez = 9 + Math.floor(Math.random() * 8);
+    for (let i = 0; i < kez; i++) this._gurultuPatlamasi(p, t + i * (0.045 + Math.random() * 0.02), { frek: 4200 + Math.random() * 1500, q: 14, sure: 0.012, guc: 0.5 });
+  }
+
+  /** Boğuk, kesik kesik bir gülme. */
+  gulme(x, y, z) {
+    if (!this.hazir) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 3, rolloff: 1.2, yanki: 0.9 });
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 3;
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1150; f2.Q.value = 4;
+    const g = ctx.createGain(); g.gain.value = 0.7;
+    g.connect(f).connect(p); g.connect(f2).connect(p);
+    for (let i = 0; i < 6; i++) {
+      const b = t + i * 0.19;
+      this._ton(g, b, { frek: 260 - i * 14, bitis: 190 - i * 12, sure: 0.12, guc: 0.4 - i * 0.04, tur: 'sawtooth', atak: 0.01 });
+      this._gurultuPatlamasi(g, b, { frek: 1200, q: 0.8, sure: 0.1, guc: 0.25 });
+    }
+  }
+
+  /** Aklını yitirmeye yaklaşırken kulakta çınlama. Döndürülen nesne ile susturulur. */
+  cinlama(guc = 0.05) {
+    if (!this.hazir) return { dur() {} };
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.frequency.value = 6800 + Math.random() * 1600;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(guc, t + 2);
+    o.connect(g).connect(this.ana);
+    o.start(t);
+    return { dur: () => { g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.6); setTimeout(() => o.stop(), 3000); } };
+  }
+
+  /** Arkadan, çok yakından, oyuncunun kendi adımlarını taklit eden ayak sesi. */
+  arkadanAdim(x, y, z) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 2, rolloff: 1.2, yanki: 0.3 });
+    this._gurultuPatlamasi(p, t, { frek: 1300, q: 1.4, sure: 0.06, guc: 0.3 });
+    this._ton(p, t, { frek: 125, bitis: 60, sure: 0.07, guc: 0.35 });
   }
 
   kalpAtisi(korku) {
