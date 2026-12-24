@@ -12,7 +12,7 @@ export const DURUM = {
   YAKALADI: 'yakaladi',
 };
 
-const HIZ = { devriye: 1.2, dinliyor: 1.9, kovaliyor: 3.35, ariyor: 1.5 };
+const HIZ = { devriye: 1.4, dinliyor: 2.4, kovaliyor: 4.3, ariyor: 1.9 };
 const YAKALAMA = 1.15;
 
 /** Bekçinin bedeni: kodla kurulmuş uzun paltolu, yüzü bezle örtülü bir figür. */
