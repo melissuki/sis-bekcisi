@@ -1,7 +1,8 @@
 // Eski bir video kaydı gibi görünen son işleme: sahne düşük çözünürlükte çizilir,
 // sonra kenarları keskin pikselle büyütülür ve üzerine gren, renk kayması,
 // titrek tarama çizgileri, sıralı titreşim (dithering) ve vinyet eklenir.
-// Korku arttıkça görüntü bozulur. Düşük çözünürlük aynı zamanda telefonda hız kazandırır.
+// Korku arttıkça görüntü bozulur; akıl kaydıkça görüntü dalgalanır, ikiye bölünür, renkleri
+// çekilir ve kenarlar nabızla kararır. Düşük çözünürlük aynı zamanda telefonda hız kazandırır.
 import * as THREE from 'three';
 
 const KOSE = /* glsl */ `
@@ -17,6 +18,8 @@ uniform float uParazit;
 uniform float uKararma;
 uniform float uKirmizi;
 uniform float uParlama;
+uniform float uDelilik;
+uniform float uNabiz;
 varying vec2 vUv;
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -44,12 +47,23 @@ void main() {
   float bandYakin = smoothstep(0.035, 0.0, abs(uv.y - kayan)) * (0.25 + bozulma);
   uv.x += bandYakin * px.x * 10.0 * sin(uv.y * 400.0 + uZaman * 50.0);
 
+  // akıl kayması: görüntü nefes alır gibi dalgalanır ve hafifçe büker
+  float del = uDelilik;
+  vec2 m = uv - 0.5;
+  uv += m * dot(m, m) * del * 0.18 * (1.0 + 0.5 * sin(uZaman * 0.9));
+  uv.x += sin(uv.y * 7.0 + uZaman * 1.3) * 0.0035 * del * del;
+  uv.y += sin(uv.x * 5.0 + uZaman * 0.8) * 0.0025 * del * del;
+
   // renk kanalları hafif kayık
   float kayma = (1.0 + bozulma * 3.5) * px.x;
   vec3 c;
   c.r = ornek(uv + vec2(kayma, 0.0)).r;
   c.g = ornek(uv).g;
   c.b = ornek(uv - vec2(kayma, 0.0)).b;
+
+  // çift görme: sahnenin kayık bir kopyası üstüne biner
+  vec2 cift = vec2(sin(uZaman * 0.61), cos(uZaman * 0.43)) * 0.012 * del * del;
+  c = mix(c, ornek(uv + cift), 0.38 * smoothstep(0.35, 0.9, del));
 
   // ucuz parlama: parlak bölgelerin etrafına yumuşak hale
   vec3 parla = vec3(0.0);
@@ -62,7 +76,7 @@ void main() {
 
   // renk düzenleme: gölgeler soğuk yeşil-mavi, ışıklar sıcak, biraz soluk
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(l), c, 0.82 - uKorku * 0.3);
+  c = mix(vec3(l), c, max(0.0, 0.82 - uKorku * 0.3 - del * 0.45));
   c = c * vec3(0.96, 1.0, 0.98) + vec3(0.006, 0.012, 0.014) * (1.0 - l);
   c.r += uKirmizi * 0.35;
   c *= 1.0 - uKirmizi * 0.4;
@@ -74,7 +88,10 @@ void main() {
 
   // vinyet
   vec2 v = vUv - 0.5;
-  c *= 1.0 - dot(v, v) * (0.9 + uKorku * 0.8);
+  c *= 1.0 - dot(v, v) * (0.9 + uKorku * 0.8 + del * 1.6 * (0.6 + uNabiz));
+  // en dipte: ara sıra tek bir kare negatif
+  float ters = step(0.82, del) * step(0.992, h21(vec2(floor(uZaman * 9.0), 7.0)));
+  c = mix(c, vec3(0.9) - c, ters);
 
   // ton eşleme ve sRGB'ye çevirme
   gl_FragColor = vec4(max(c, 0.0), 1.0);
@@ -110,6 +127,8 @@ export class SonIsleme {
     this.parazit = 0;
     this.kararma = 0;
     this.kirmizi = 0;
+    this.delilik = 0;
+    this.nabiz = 0;
   }
 
   _malzeme(olcek) {
@@ -123,6 +142,8 @@ export class SonIsleme {
         uKararma: { value: 0 },
         uKirmizi: { value: 0 },
         uParlama: { value: 1 },
+        uDelilik: { value: 0 },
+        uNabiz: { value: 0 },
       },
       vertexShader: KOSE,
       fragmentShader: PARCA.replaceAll('${OLCEK}', olcek.toFixed(1)),
@@ -156,6 +177,8 @@ export class SonIsleme {
     u.uParazit.value = this.parazit;
     u.uKararma.value = this.kararma;
     u.uKirmizi.value = this.kirmizi;
+    u.uDelilik.value = this.delilik;
+    u.uNabiz.value = this.nabiz;
     this.renderer.setRenderTarget(this.hedef);
     this.renderer.render(sahne, kamera);
     this.renderer.setRenderTarget(null);

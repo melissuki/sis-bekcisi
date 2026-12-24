@@ -8,6 +8,8 @@ import { Karakoncolos, DURUM } from '../varlik/Karakoncolos.js';
 import { Saklanma } from '../varlik/Saklanma.js';
 import { karakoncolosModeli, DURUS, duruşUygula } from '../varlik/model.js';
 import { Oyuncu } from '../oyuncu/Oyuncu.js';
+import { Akil } from '../oyuncu/Akil.js';
+import { Sanrilar } from './Sanrilar.js';
 import { Girdi } from '../oyuncu/Girdi.js';
 import { Ses } from '../ses/Ses.js';
 import { SonIsleme } from '../gorsel/SonIsleme.js';
@@ -62,6 +64,8 @@ export class Oyun {
     this.zaman = 0;
     this.durum = 'yukleniyor';
     this.korku = 0;
+    this.akil = new Akil();
+    this.akil.tukendi = () => this._akliYitirdi();
     addEventListener('resize', () => this._boyutla());
     this.girdi.kilitBirakildi = () => { if (this.durum === 'oyun') this.duraklat(true); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.durum === 'oyun') this.duraklat(true); });
@@ -164,6 +168,8 @@ export class Oyun {
     this.saklanma = new Saklanma(this.semt.binalar, this.ag, (x, z) => sehir.yukseklik(x, z));
     this.varlik = new Karakoncolos({ ag: this.ag, dunya: this.dunyaDis, saklanma: this.saklanma, olay: (o, v) => this._varlikOlayi(o, v), rnd: rastgele(1974) });
     this.dis.add(this.varlik.model);
+
+    this.sanrilar = new Sanrilar(this);
 
     // Başlangıç, ev, sayfalar ve iskele
     const bul = (adlar) => isaretBul(this.semt, Array.isArray(adlar) ? adlar : [adlar]);
@@ -287,6 +293,8 @@ export class Oyun {
     this.girdi.birak();
     this.menuVarlik.visible = true;
     this.varlik.uyut();
+    this.sanrilar.sifirla();
+    this.son.delilik = 0;
     const kayit = this._kayitOku();
     this.arayuz.menu({ kayitVar: !!kayit && kayit.asama > 0 && kayit.asama < ASAMA.SON, dokunmatik: this.girdi.dokunmatik }, {
       basla: () => this.basla(null),
@@ -312,6 +320,7 @@ export class Oyun {
       sayfalar: this.sayfalar.filter((s) => s.alindi).map((s) => s.kimlik),
       sure: this.oyunSuresi,
       yakalanma: this.yakalanma,
+      akil: Math.max(0.35, this.akil.deger),
       kx: this.oyuncu.x, kz: this.oyuncu.z, yaw: this.oyuncu.yaw,
     }));
   }
@@ -334,6 +343,9 @@ export class Oyun {
     for (const s of this.sayfalar) s.sifirla(kayit?.sayfalar?.includes(s.kimlik));
     this.sehir.lambalar.forEach((l) => { l.sondurulen = false; });
     this.asama = kayit?.asama ?? ASAMA.YOL;
+    const sayfaSayisi = kayit?.sayfalar?.length || 0;
+    this.akil.sifirla(kayit?.akil ?? 1, 1 - sayfaSayisi * 0.08);
+    this.sanrilar.sifirla();
     this.oyuncu.fenerAc(false);
     this.oyuncu.pil = 1;
     this.durum = 'oyun';
@@ -342,6 +354,15 @@ export class Oyun {
     else if (this.asama === ASAMA.EV) this._evBasla();
     else this._sayimBasla(kayit);
     this.arayuz.kararma(0, 2.5);
+  }
+
+  /**
+   * Konuşma ve iç ses satırlarını gösterir (ve seslendirir). Satırlar [kim, metin] çiftidir.
+   * @param {Array<[string, string]>} satirlar
+   * @param {{kes?:boolean, ic?:boolean, fisilti?:boolean, telefon?:boolean, konum?:object}} [secenek]
+   */
+  konus(satirlar, secenek = {}) {
+    return this.arayuz.altyazi(satirlar, secenek);
   }
 
   _disariGec() {
@@ -569,6 +590,9 @@ export class Oyun {
     this.girdi.kilitle();
     this.saat.getDelta();
     this.varlik.saldirganlik = 1 + n * 0.18;
+    // Her sayfa bir şeyi daha gösterir: akıl biraz sarsılır ve toparlanabileceği tavan düşer.
+    this.akil.tavan = 1 - n * 0.08;
+    this.akil.darbe(0.04);
     if (n === 4) {
       this.asama = ASAMA.SAFAK;
       this.arayuz.bolum(this.m.bolum3);
@@ -586,7 +610,7 @@ export class Oyun {
     const k = this.varlik;
     switch (olay) {
       case 'adim': this.ses.toynak(v.x, v.y + 0.1, v.z, v.kosu); break;
-      case 'ciglik': this.ses.ciglik(v.x, v.y + 1.8, v.z); this.korkuDarbesi = 1; this.son.parazit = Math.max(this.son.parazit, 0.6); setTimeout(() => { this.son.parazit = 0; }, 700); break;
+      case 'ciglik': this.ses.ciglik(v.x, v.y + 1.8, v.z); this.korkuDarbesi = 1; this.akil.darbe(0.06); this.son.parazit = Math.max(this.son.parazit, 0.6); setTimeout(() => { this.son.parazit = 0; }, 700); break;
       case 'goruldu':
         // Göz göze geldiniz: kısa bir parazit ve diş takırtısı.
         this.ses.takirti(v.x, v.y + 1.8, v.z);
@@ -594,6 +618,7 @@ export class Oyun {
         this.son.parazit = 0.45;
         setTimeout(() => { this.son.parazit = 0; }, 350);
         this.gorulmeSayisi = (this.gorulmeSayisi || 0) + 1;
+        this.akil.darbe(this.asama >= ASAMA.SAYIM ? 0.08 : 0.045);
         if (this.varlikGorulunce) this.varlikGorulunce(v);
         break;
       case 'fisilti': { const f = this.ses.fisilti(v.x, v.y + 1.8, v.z); setTimeout(() => f.dur(), 2600); if (this.varlikFisildayinca) this.varlikFisildayinca(v); break; }
@@ -637,6 +662,33 @@ export class Oyun {
       yeniden: () => { this.arayuz.kararma(1, 0.01); this.basla(this._kayitOku()); },
       anaMenu: () => { this.arayuz.kararma(0, 0.5); this._menuGoster(); },
     });
+  }
+
+  /** Akıl tükendi: sesler içeri alır. */
+  async _akliYitirdi() {
+    if (this.durum !== 'oyun') return;
+    this.durum = 'kesit';
+    const o = this.oyuncu;
+    o.hareketEdebilir = false;
+    this.ses.gulme(o.x + 1, o.y + 1.7, o.z);
+    setTimeout(() => this.ses.gulme(o.x - 1.5, o.y + 1.5, o.z + 1), 500);
+    setTimeout(() => this.ses.gulme(o.x, o.y + 1.8, o.z - 2), 900);
+    for (let i = 0; i < 30; i++) {
+      this.son.parazit = 0.4 + i / 30;
+      this.son.kirmizi = i / 60;
+      await bekle(60);
+    }
+    await this.arayuz.kararma(1, 0.4);
+    this.son.parazit = 0; this.son.kirmizi = 0;
+    o.hareketEdebilir = true;
+    this.varlik.uyut();
+    this.sanrilar.sifirla();
+    this.durum = 'olum';
+    this.girdi.birak();
+    this.arayuz.olum(0, {
+      yeniden: () => { this.arayuz.kararma(1, 0.01); this.basla(this._kayitOku()); },
+      anaMenu: () => { this.arayuz.kararma(0, 0.5); this._menuGoster(); },
+    }, 'akil');
   }
 
   async _iskeleSonu() {
@@ -756,6 +808,7 @@ export class Oyun {
       yakinlar.push([d, l]);
     }
     yakinlar.sort((a, b) => a[0] - b[0]);
+    this.enYakinLamba = yakinlar.length ? Math.sqrt(yakinlar[0][0]) : Infinity;
     this.lambaIsiklari.forEach((isik, i) => {
       const a = yakinlar[i];
       if (!a || this.icerde) { isik.intensity = 0; return; }
@@ -827,6 +880,7 @@ export class Oyun {
       this.korkuDarbesi = Math.max(0, (this.korkuDarbesi || 0) - dt * 0.5);
       korku = Math.max(korku, this.korkuDarbesi);
       this.korku += (korku - this.korku) * (1 - Math.exp(-dt * 2));
+      this._akilGuncelle(dt, oyunda);
       this._yonetmen(dt);
 
       // dünya
@@ -851,6 +905,37 @@ export class Oyun {
     }
     this.girdi.kareSonu();
     this.son.ciz(this.aktifSahne || this.dis, this.kamera, t);
+  }
+
+  _akilGuncelle(dt, oyunda) {
+    const o = this.oyuncu, v = this.varlik, a = this.akil;
+    if (oyunda) {
+      const lamba = this.icerde ? (this.ev.isiklarAcik ? 2 : Infinity) : (this.enYakinLamba ?? Infinity);
+      const d = Math.hypot(v.x - o.x, v.z - o.z);
+      a.guncelle(dt, {
+        gece: this.asama >= ASAMA.SAYIM,
+        fener: o.fenerAcik,
+        karanlik: !o.fenerAcik && lamba > 9,
+        isikta: lamba < 6.5,
+        kovalaniyor: v.durum === DURUM.KOVALIYOR,
+        yakinda: v.gorunur && d < 12 && !this.icerde,
+      });
+      this.sanrilar.guncelle(dt);
+    }
+    o.akilKaybi = a.delilik;
+    // Görüntü: hafif kayıplar hissedilmez, sonra hızla bozulur.
+    const hedef = Math.max(0, (a.delilik - 0.12) / 0.88);
+    this.son.delilik += (hedef - this.son.delilik) * (1 - Math.exp(-dt * 0.8));
+    // Nabız: akıl kaydıkça kalp sesi duyulur ve görüntü kenardan atar.
+    this.son.nabiz = Math.max(0, this.son.nabiz - dt * 2.2);
+    if (a.delilik > 0.4 && oyunda) {
+      this.nabizSayaci = (this.nabizSayaci ?? 1) - dt;
+      if (this.nabizSayaci <= 0) {
+        this.nabizSayaci = 1.15 - a.delilik * 0.55 - this.korku * 0.2;
+        this.ses.kalpAtisi(a.delilik);
+        this.son.nabiz = 1;
+      }
+    }
   }
 
   _haritaCiz() {

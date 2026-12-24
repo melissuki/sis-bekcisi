@@ -151,9 +151,25 @@ Torununu tanıyorum. Onda da aynı ışık var.`,
       tesekkur: 'Oynadığın için teşekkürler.',
     },
 
+    akil: {
+      icSes: {
+        1: ['Biri beni izliyor. Eminim.', 'Sadece yorgunum. Sadece sis.', 'Ayak sesleri... benim mi?', 'Az önce o köşede bir şey kıpırdadı.'],
+        2: ['Babaannem ölmedi mi? Neden hâlâ onun sesini duyuyorum?', 'Bu sokaktan az önce geçmedim mi?', 'Arkama bakma. Arkama bakma.', 'Ellerim titriyor. Duramıyorum.'],
+        3: ['Ne zamandır buradayım ben?', 'Kendi adımı unutuyorum. Defne. Defne. Defne.', 'Gülüyor. Duymuyor musun? Gülüyor.', 'Belki hiç gelmedim buraya. Belki hep buradaydım.'],
+      },
+      isim: '...Defne...',
+      yazi: ['ARKANA BAKMA', 'O BURADA', 'DÖN', 'SAYIYOR'],
+      telefon: [
+        ['Deniz', 'Defne? Defne, neredesin?'],
+        ['Deniz', 'Annen beni aradı. Üç gündür kayıpmışsın.'],
+        ['Deniz', 'Balat mı? Defne, o ev iki yıl önce yıkıldı ki...'],
+        ['', 'Hat kesiliyor. Ekranda arama kaydı yok.'],
+      ],
+    },
     olum: {
       baslik: 'SAYILDIN',
       alt: (n) => `${112 - n}. ev`,
+      akil: { baslik: 'AKLINI YİTİRDİN', alt: 'Sesler seni içeri aldı.' },
     },
   },
 
@@ -307,8 +323,24 @@ I know her granddaughter. She carries the same light.`,
       tesekkur: 'Thank you for playing.',
     },
 
+    akil: {
+      icSes: {
+        1: ['Someone is watching me. I am sure of it.', 'I am just tired. It is just the fog.', 'Those footsteps... are they mine?', 'Something moved on that corner a moment ago.'],
+        2: ['Grandma is dead, isn\'t she? Why do I still hear her voice?', 'Didn\'t I just walk down this street?', 'Don\'t look back. Don\'t look back.', 'My hands are shaking. I can\'t make them stop.'],
+        3: ['How long have I been here?', 'I keep forgetting my own name. Defne. Defne. Defne.', 'It is laughing. Can\'t you hear it? It is laughing.', 'Maybe I never came here. Maybe I was always here.'],
+      },
+      isim: '...Defne...',
+      yazi: ['DON\'T LOOK BACK', 'IT IS HERE', 'TURN AROUND', 'IT IS COUNTING'],
+      telefon: [
+        ['Deniz', 'Defne? Defne, where are you?'],
+        ['Deniz', 'Your mother called me. She says you have been missing for three days.'],
+        ['Deniz', 'Balat? Defne, that house was torn down two years ago...'],
+        ['', 'The line goes dead. There is no call in the log.'],
+      ],
+    },
     olum: {
       baslik: 'COUNTED',
+      akil: { baslik: 'YOU LOST YOUR MIND', alt: 'The voices let you in.' },
       alt: (n) => `House number ${112 - n}`,
     },
   },
