@@ -1,0 +1,833 @@
+// Oyunun yöneticisi: yükleme, menü, bölümler, kayıt noktaları, olaylar ve ana döngü.
+import * as THREE from 'three';
+import { semtiHazirla, isaretBul } from '../harita/semtVerisi.js';
+import { Sehir } from '../harita/sehirKur.js';
+import { parcayaEnYakin, rastgele } from '../harita/geo.js';
+import { YolAgi } from '../bekci/YolAgi.js';
+import { Bekci, DURUM, bekciModeli } from '../bekci/Bekci.js';
+import { Oyuncu } from '../oyuncu/Oyuncu.js';
+import { Girdi } from '../oyuncu/Girdi.js';
+import { Ses } from '../ses/Ses.js';
+import { SonIsleme } from '../gorsel/SonIsleme.js';
+import { Arayuz } from '../arayuz/Arayuz.js';
+import { Ev } from './Ev.js';
+import { Sayfa } from './Sayfa.js';
+import { SisParcaciklari } from '../gorsel/SisParcaciklari.js';
+import { SEMTLER } from '../semtler.js';
+import { METIN } from '../hikaye/metinler.js';
+
+const KAYIT = 'sisBekcisi.kayit';
+const AYAR = 'sisBekcisi.ayar';
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const ASAMA = { YOL: 0, EV: 1, SAYIM: 2, SAFAK: 3, SON: 4 };
+
+const KALITE = {
+  dusuk: { satir: 300, golge: 0, piksel: 1 },
+  orta: { satir: 400, golge: 512, piksel: 1 },
+  yuksek: { satir: 540, golge: 1024, piksel: 1 },
+};
+
+export class Oyun {
+  constructor(oyunKabi, arayuzKabi, semtKimligi = 'balat') {
+    this.semtAyar = SEMTLER[semtKimligi];
+    const dokunmatik = matchMedia('(pointer: coarse)').matches;
+    this.ayarlar = Object.assign(
+      { dil: navigator.language?.startsWith('tr') ? 'tr' : 'en', kalite: dokunmatik ? 'dusuk' : 'orta', hassasiyet: 1, ses: 0.85 },
+      JSON.parse(localStorage.getItem(AYAR) || '{}'),
+    );
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__test });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    oyunKabi.appendChild(this.renderer.domElement);
+    this.son = new SonIsleme(this.renderer);
+    this.kamera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 260);
+    this.arayuz = new Arayuz(arayuzKabi, this.ayarlar);
+    this.girdi = new Girdi(this.renderer.domElement, arayuzKabi);
+    this.girdi.gorunur(false);
+    this.ses = new Ses();
+    this.saat = new THREE.Clock();
+    this.zaman = 0;
+    this.durum = 'yukleniyor';
+    this.korku = 0;
+    addEventListener('resize', () => this._boyutla());
+    this.girdi.kilitBirakildi = () => { if (this.durum === 'oyun') this.duraklat(true); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.durum === 'oyun') this.duraklat(true); });
+  }
+
+  get m() {
+    return METIN[this.ayarlar.dil];
+  }
+
+  _ayarKaydet() {
+    localStorage.setItem(AYAR, JSON.stringify(this.ayarlar));
+  }
+
+  _boyutla() {
+    const k = KALITE[this.ayarlar.kalite];
+    this.son.yukseklik = k.satir;
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.son.boyutla(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+    this.kamera.aspect = innerWidth / innerHeight;
+    this.kamera.updateProjectionMatrix();
+    if (this.oyuncu) {
+      this.oyuncu.fener.castShadow = k.golge > 0;
+      if (k.golge) this.oyuncu.fener.shadow.mapSize.set(k.golge, k.golge);
+      this.oyuncu.fener.shadow.map?.dispose();
+      this.oyuncu.fener.shadow.map = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- yükleme
+  async yukle() {
+    this.arayuz.ilerleme(0.05);
+    const yanit = await fetch(this.semtAyar.veri);
+    const toplam = +yanit.headers.get('content-length') || 1400000;
+    const okuyucu = yanit.body.getReader();
+    const parcalar = [];
+    let alinan = 0;
+    for (;;) {
+      const { done, value } = await okuyucu.read();
+      if (done) break;
+      parcalar.push(value);
+      alinan += value.length;
+      this.arayuz.ilerleme(0.05 + Math.min(0.55, (alinan / toplam) * 0.55));
+    }
+    const metin = new TextDecoder().decode(await new Blob(parcalar).arrayBuffer());
+    this.semt = semtiHazirla(JSON.parse(metin));
+    this.arayuz.ilerleme(0.65);
+    await bekle(30);
+    this.sehir = new Sehir(this.semt, { kalite: this.ayarlar.kalite === 'dusuk' ? 'dusuk' : 'yuksek' });
+    this.arayuz.ilerleme(0.9);
+    await bekle(30);
+    this._sahneKur();
+    this._dunyaKur();
+    this._boyutla();
+    this.arayuz.ilerleme(1);
+    this.durum = 'menu';
+    this._menuKamera();
+    this._menuGoster();
+    this.saat.start();
+    this.renderer.setAnimationLoop(() => this._dongu());
+  }
+
+  _sahneKur() {
+    const s = (this.dis = new THREE.Scene());
+    this.sisRengi = new THREE.Color(0x0a0d11);
+    s.background = this.sisRengi.clone();
+    s.fog = new THREE.FogExp2(this.sisRengi.clone(), 0.02);
+    s.add(this.sehir.grup);
+    this.gokIsigi = new THREE.HemisphereLight(0x2c3a55, 0x0b0907, 0.32);
+    s.add(this.gokIsigi);
+    this.ay = new THREE.DirectionalLight(0x8ea3c7, 0.22);
+    this.ay.position.set(-300, 400, -200);
+    s.add(this.ay);
+    // Sokak lambası ışık havuzu: yalnızca oyuncuya en yakın lambalar gerçek ışık yayar.
+    this.lambaIsiklari = [];
+    for (let i = 0; i < 7; i++) {
+      const l = new THREE.PointLight(0xffa860, 0, 20, 1.7);
+      s.add(l);
+      this.lambaIsiklari.push(l);
+    }
+    this.sisParcaciklari = new SisParcaciklari(70);
+    s.add(this.sisParcaciklari.mesh);
+    s.add(this.kamera);
+    this.ev = new Ev();
+  }
+
+  _dunyaKur() {
+    const sehir = this.sehir;
+    this.dunyaDis = {
+      coz: (x, z, r) => {
+        const c = sehir.engeller.coz(x, z, r);
+        return c;
+      },
+      yukseklik: (x, z) => sehir.yukseklik(x, z),
+      gecilmez: (x, z) => !sehir.yurunur(x, z),
+      gorusVar: (ax, az, bx, bz) => sehir.engeller.gorusVar(ax, az, bx, bz),
+    };
+    this.oyuncu = new Oyuncu(this.kamera, this.dunyaDis);
+    this.oyuncu.adimSesi = (siddet, kosu) => this.ses.adim(siddet, kosu, this.icerde);
+    this.ag = new YolAgi(this.semt.yollar, (x, z) => sehir.yurunur(x, z));
+    this.bekci = new Bekci({ ag: this.ag, dunya: this.dunyaDis, olay: (o, v) => this._bekciOlayi(o, v), rnd: rastgele(1894) });
+    this.dis.add(this.bekci.model);
+
+    // Başlangıç, ev, sayfalar ve iskele
+    const bul = (adlar) => isaretBul(this.semt, Array.isArray(adlar) ? adlar : [adlar]);
+    const dugumYakin = (x, z) => { const n = this.ag.enYakin(x, z, 200); return [this.ag.x[n], this.ag.z[n]]; };
+    const bas = bul(this.semtAyar.baslangic);
+    this.baslangic = dugumYakin(bas.x, bas.z);
+    const son = bul(this.semtAyar.bitis);
+    this.iskele = this._iskeleNoktasi(son);
+    this._evKapisi();
+    this.sayfalar = this.semtAyar.sayfalar.map((s, i) => {
+      const yer = bul(s.yer);
+      const konum = this._duvarNoktasi(yer.x, yer.z);
+      const sayfa = new Sayfa(s.kimlik, konum, i);
+      this.dis.add(sayfa.grup);
+      return Object.assign(sayfa, { ad: yer.ad });
+    });
+    // İlk hedefe bakan başlangıç yönü
+    this.baslangicYon = Math.atan2(-(this.evKapisi.x - this.baslangic[0]), -(this.evKapisi.z - this.baslangic[1]));
+  }
+
+  /** İskeledeki karar noktası: iskele alanının suya en uzak ucu. */
+  _iskeleNoktasi(isaret) {
+    let iyi = null, iyiD = Infinity;
+    for (const p of this.sehir.iskeleAlanlari) {
+      for (let i = 0; i < p.length; i += 2) {
+        const d = Math.hypot(p[i] - isaret.x, p[i + 1] - isaret.z);
+        if (d < iyiD) { iyiD = d; iyi = p; }
+      }
+    }
+    if (iyi && iyiD < 80) {
+      let cx = 0, cz = 0;
+      for (let i = 0; i < iyi.length; i += 2) { cx += iyi[i]; cz += iyi[i + 1]; }
+      return { x: cx / (iyi.length / 2), z: cz / (iyi.length / 2) };
+    }
+    const n = this.ag.enYakin(isaret.x, isaret.z);
+    return { x: this.ag.x[n], z: this.ag.z[n] };
+  }
+
+  /** Bir yapının sokağa bakan duvarında, yere yakın bir nokta ve dışa bakan yön. */
+  _duvarNoktasi(x, z) {
+    const n = this.ag.enYakin(x, z, 120);
+    const nx = this.ag.x[n], nz = this.ag.z[n];
+    const bina = this.sehir.engeller.icerde(x, z);
+    if (!bina) return { x: nx, z: nz, y: this.sehir.yukseklik(nx, nz), yon: 0, duvarda: false };
+    const p = bina.p;
+    let iyi = null;
+    for (let i = 0; i < p.length; i += 2) {
+      const j = (i + 2) % p.length;
+      const q = parcayaEnYakin(nx, nz, p[i], p[i + 1], p[j], p[j + 1]);
+      if (!iyi || q.d2 < iyi.d2) iyi = { ...q, ex: p[j] - p[i], ez: p[j + 1] - p[i + 1] };
+    }
+    const L = Math.hypot(iyi.ex, iyi.ez) || 1;
+    const ox = iyi.ez / L, oz = -iyi.ex / L; // dış normal
+    const px = iyi.x + ox * 0.06, pz = iyi.z + oz * 0.06;
+    return { x: px, z: pz, y: this.sehir.yukseklik(px + ox, pz + oz), yon: Math.atan2(ox, oz), duvarda: true, ox, oz };
+  }
+
+  /** Babaannenin evi: Kiremit Caddesi'nde, caddeye bakan bir konut. */
+  _evKapisi() {
+    const cadde = this.semt.yollar.find((y) => y.ad && /Kiremit/i.test(y.ad)) || this.semt.yollar[0];
+    const i = Math.floor(cadde.p.length / 4) * 2;
+    const x = cadde.p[i], z = cadde.p[i + 1];
+    let iyi = null;
+    for (const b of this.semt.binalar) {
+      if (b.tur !== 'konut') continue;
+      const p = b.p;
+      for (let k = 0; k < p.length; k += 2) {
+        const j = (k + 2) % p.length;
+        const q = parcayaEnYakin(x, z, p[k], p[k + 1], p[j], p[j + 1]);
+        if (!iyi || q.d2 < iyi.q.d2) iyi = { q, b, ex: p[j] - p[k], ez: p[j + 1] - p[k + 1] };
+      }
+    }
+    const L = Math.hypot(iyi.ex, iyi.ez);
+    const ox = iyi.ez / L, oz = -iyi.ex / L;
+    this.evKapisi = { x: iyi.q.x + ox * 0.9, z: iyi.q.z + oz * 0.9, ox, oz, kx: iyi.q.x, kz: iyi.q.z };
+    const y = this.sehir.yukseklik(this.evKapisi.x, this.evKapisi.z);
+    // Kapı, üstünde loş bir lamba
+    const kapi = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.7 }));
+    kapi.position.set(iyi.q.x + ox * 0.03, y + 1.1, iyi.q.z + oz * 0.03);
+    kapi.rotation.y = Math.atan2(ox, oz);
+    this.dis.add(kapi);
+    const lamba = new THREE.PointLight(0xffb070, 2.2, 7, 1.8);
+    lamba.position.set(iyi.q.x + ox * 0.4, y + 2.7, iyi.q.z + oz * 0.4);
+    this.dis.add(lamba);
+    this.evLambasi = lamba;
+    const ampul = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffc27a, emissiveIntensity: 3 }));
+    ampul.position.copy(lamba.position);
+    this.dis.add(ampul);
+    this.evBinasi = iyi.b;
+  }
+
+  // ---------------------------------------------------------------- menü
+  _menuKamera() {
+    // Menü arkasında: Kiremit Caddesi'nde sisli bir gece, uzakta bekçi yürüyor.
+    const k = this.evKapisi;
+    this.menuNokta = { x: k.x + k.ox * 2, z: k.z + k.oz * 2 };
+    this.menuBekci = bekciModeli();
+    this.dis.add(this.menuBekci);
+    const n = this.ag.rastgeleDugum(k.x, k.z, 30, 45, rastgele(3));
+    this.menuBekci.position.set(this.ag.x[n], this.sehir.yukseklik(this.ag.x[n], this.ag.z[n]), this.ag.z[n]);
+    this.menuBekci.rotation.y = Math.atan2(-(k.x - this.ag.x[n]), -(k.z - this.ag.z[n]));
+  }
+
+  _menuGoster() {
+    this.durum = 'menu';
+    this.dis.fog.density = 0.03;
+    this.arayuz.oyunIci(false);
+    this.girdi.gorunur(false);
+    this.girdi.etkin = false;
+    this.girdi.birak();
+    this.menuBekci.visible = true;
+    this.bekci.uyut();
+    const kayit = this._kayitOku();
+    this.arayuz.menu({ kayitVar: !!kayit && kayit.asama > 0 && kayit.asama < ASAMA.SON, dokunmatik: this.girdi.dokunmatik }, {
+      basla: () => this.basla(null),
+      devam: () => this.basla(this._kayitOku()),
+      ayarDegisti: (a) => this._ayarDegisti(a),
+    });
+  }
+
+  _ayarDegisti(a) {
+    this._ayarKaydet();
+    this.girdi.hassasiyet = this.ayarlar.hassasiyet;
+    this.ses.seviye(this.ayarlar.ses);
+    if (a === 'kalite') this._boyutla();
+  }
+
+  _kayitOku() {
+    try { return JSON.parse(localStorage.getItem(KAYIT)); } catch { return null; }
+  }
+
+  _kaydet() {
+    localStorage.setItem(KAYIT, JSON.stringify({
+      asama: this.asama,
+      sayfalar: this.sayfalar.filter((s) => s.alindi).map((s) => s.kimlik),
+      sure: this.oyunSuresi,
+      yakalanma: this.yakalanma,
+      kx: this.oyuncu.x, kz: this.oyuncu.z, yaw: this.oyuncu.yaw,
+    }));
+  }
+
+  // ---------------------------------------------------------------- oyun akışı
+  async basla(kayit) {
+    this.arayuz.goster('menu', false);
+    this.ses.baslat();
+    this.ses.seviye(this.ayarlar.ses);
+    this.girdi.hassasiyet = this.ayarlar.hassasiyet;
+    this.girdi.etkin = true;
+    this.girdi.kilitle();
+    this.girdi.gorunur(true);
+    this.menuBekci.visible = false;
+    this.arayuz.oyunIci(true);
+    this.oyunSuresi = kayit?.sure || 0;
+    this.yakalanma = kayit?.yakalanma || 0;
+    this.olaylar = new Set();
+    this.olaySayaci = 20;
+    for (const s of this.sayfalar) s.sifirla(kayit?.sayfalar?.includes(s.kimlik));
+    this.sehir.lambalar.forEach((l) => { l.sondurulen = false; });
+    this.asama = kayit?.asama ?? ASAMA.YOL;
+    this.oyuncu.fenerAc(false);
+    this.oyuncu.pil = 1;
+    this.durum = 'oyun';
+    await this.arayuz.kararma(1, 0.01);
+    if (this.asama === ASAMA.YOL) this._yolBasla();
+    else if (this.asama === ASAMA.EV) this._evBasla();
+    else this._sayimBasla(kayit);
+    this.arayuz.kararma(0, 2.5);
+  }
+
+  _disariGec() {
+    this.icerde = false;
+    this.aktifSahne = this.dis;
+    this.oyuncu.dunya = this.dunyaDis;
+    this.dis.add(this.kamera);
+  }
+
+  _yolBasla() {
+    this._disariGec();
+    this.asama = ASAMA.YOL;
+    this.oyuncu.konumla(this.baslangic[0], this.baslangic[1], this.baslangicYon);
+    this.dis.fog.density = 0.016;
+    this.sehir.m.cephe.userData.uniforms.uIsikOrani.value = 0.08;
+    this.yolBaslangicUzakligi = Math.hypot(this.evKapisi.x - this.oyuncu.x, this.evKapisi.z - this.oyuncu.z);
+    this.arayuz.hedef(this.m.hedef.eveGit);
+    (async () => {
+      await this.arayuz.bolum(this.m.bolum1);
+      this.arayuz.altyazi(this.m.giris);
+    })();
+    this._kaydet();
+  }
+
+  async _evBasla() {
+    this.asama = ASAMA.EV;
+    this.icerde = true;
+    this.aktifSahne = this.ev.sahne;
+    this.ev.sahne.add(this.kamera);
+    this.oyuncu.dunya = this.ev.dunya();
+    this.oyuncu.konumla(-0.35, -0.8, 0);
+    this.ev.isiklariAc(false);
+    this.ev.televizyon(false);
+    this.evAdim = 'sigorta';
+    this.ev.album.visible = true;
+    this.ev.disIsik.intensity = 6;
+    this.arayuz.hedef(this.m.hedef.sigorta);
+    this._kaydet();
+    this.arayuz.altyazi([], { kes: true });
+    await bekle(1500);
+    this.arayuz.altyazi(this.m.ev.karanlik);
+  }
+
+  async _sayimBasla(kayit) {
+    this._disariGec();
+    this.asama = kayit?.asama === ASAMA.SAFAK ? ASAMA.SAFAK : ASAMA.SAYIM;
+    const k = this.evKapisi;
+    if (kayit && kayit.asama >= ASAMA.SAYIM && kayit.kx != null) this.oyuncu.konumla(kayit.kx, kayit.kz, kayit.yaw);
+    else this.oyuncu.konumla(k.x + k.ox * 0.6, k.z + k.oz * 0.6, Math.atan2(-k.ox, -k.oz));
+    this.dis.fog.density = 0.032;
+    this.sehir.m.cephe.userData.uniforms.uIsikOrani.value = 0.025;
+    this.evLambasi.intensity = 0;
+    // Lambaların bir kısmı bu gece hiç yanmayacak.
+    const r = rastgele(13);
+    this.sehir.lambalar.forEach((l) => { if (r() < 0.35) l.sondurulen = true; });
+    const n = this.ag.rastgeleDugum(this.oyuncu.x, this.oyuncu.z, 55, 75, rastgele(this.yakalanma + 7));
+    this.bekci.uyandir(this.ag.x[n], this.ag.z[n]);
+    this.bekci.saldirganlik = 1 + this._alinanSayisi() * 0.18;
+    this._hedefGuncelle();
+    this.arayuz.altyazi([], { kes: true });
+    if (!kayit || kayit.asama === ASAMA.EV) {
+      await bekle(600);
+      this.arayuz.bolum(this.m.bolum2);
+    }
+    this._kaydet();
+  }
+
+  _alinanSayisi() {
+    return this.sayfalar.filter((s) => s.alindi).length;
+  }
+
+  _hedefGuncelle() {
+    const n = this._alinanSayisi();
+    if (n < 4) this.arayuz.hedef(this.m.hedef.sayfalar(n));
+    else this.arayuz.hedef(this.m.hedef.iskeleyeGit);
+  }
+
+  duraklat(d) {
+    if (d && this.durum === 'oyun') {
+      this.durum = 'durdu';
+      this.ses.duraklat(true);
+      this.girdi.birak();
+      this.arayuz.duraklat(true, {
+        surdur: () => this.duraklat(false),
+        anaMenu: () => { this.arayuz.duraklat(false); this.ses.duraklat(false); this._menuGoster(); },
+        ayarDegisti: (a) => this._ayarDegisti(a),
+      });
+    } else if (!d && this.durum === 'durdu') {
+      this.arayuz.duraklat(false);
+      this.ses.duraklat(false);
+      this.girdi.kilitle();
+      this.durum = 'oyun';
+      this.saat.getDelta();
+    }
+  }
+
+  // ---------------------------------------------------------------- etkileşim
+  _etkilesimAdayi() {
+    const o = this.oyuncu;
+    const kam = this.kamera.getWorldDirection(new THREE.Vector3());
+    const goz = this.kamera.getWorldPosition(new THREE.Vector3());
+    const adaylar = [];
+    if (this.icerde) {
+      for (const n of this.ev.nesneler) {
+        if (!this._evNesnesiEtkin(n)) continue;
+        adaylar.push({ konum: n.konum, menzil: n.menzil, istem: this.m.istem[n.ad], eylem: () => this._evEylemi(n) });
+      }
+    } else if (this.asama === ASAMA.YOL) {
+      const k = this.evKapisi;
+      adaylar.push({ konum: new THREE.Vector3(k.kx, this.sehir.yukseklik(k.x, k.z) + 1.2, k.kz), menzil: 2.6, istem: this.m.istem.kapi, eylem: () => this._kapiyaGir() });
+    } else if (this.asama >= ASAMA.SAYIM) {
+      for (const s of this.sayfalar) {
+        if (s.alindi) continue;
+        adaylar.push({ konum: s.dunyaKonumu, menzil: 2.4, istem: this.m.istem.sayfa, eylem: () => this._sayfaAl(s) });
+      }
+    }
+    let iyi = null, iyiPuan = -1;
+    for (const a of adaylar) {
+      const d = a.konum.distanceTo(goz);
+      const yatay = Math.hypot(a.konum.x - o.x, a.konum.z - o.z);
+      if (yatay > a.menzil) continue;
+      const yon = a.konum.clone().sub(goz).normalize();
+      const puan = yon.dot(kam);
+      if (puan > 0.55 - Math.max(0, 1.2 - d) * 0.5 && puan > iyiPuan) { iyi = a; iyiPuan = puan; }
+    }
+    return iyi;
+  }
+
+  _evNesnesiEtkin(n) {
+    switch (n.ad) {
+      case 'sigorta': return this.evAdim === 'sigorta';
+      case 'album': return this.evAdim === 'album';
+      case 'foto': return this.evAdim !== 'sigorta' && !this.olaylar.has('foto');
+      case 'televizyon': return this.ev.tvAcik && this.evAdim === 'album';
+      case 'cikis': return this.evAdim === 'cik';
+    }
+    return false;
+  }
+
+  async _evEylemi(n) {
+    const ev = this.ev;
+    switch (n.ad) {
+      case 'sigorta':
+        this.evAdim = 'bekle';
+        this.ses.sigorta();
+        ev.isiklariAc(true);
+        await bekle(1500);
+        this.arayuz.altyazi(this.m.ev.isiklar);
+        this.evAdim = 'album';
+        this.arayuz.hedef(this.m.hedef.albumBul);
+        await bekle(5000);
+        // Televizyon kendiliğinden açılır.
+        ev.televizyon(true);
+        this.ses.parazit(2.5, 0.12);
+        this.arayuz.altyazi(this.m.ev.televizyon);
+        this.korkuDarbesi = 0.5;
+        break;
+      case 'televizyon':
+        ev.televizyon(false);
+        this.ses.sigorta();
+        break;
+      case 'foto':
+        this.olaylar.add('foto');
+        this.arayuz.altyazi(this.m.ev.foto, { kes: true });
+        break;
+      case 'album': {
+        this.evAdim = 'bekle';
+        ev.album.visible = false;
+        this.ses.kagit();
+        await this.arayuz.altyazi(this.m.ev.album, { kes: true });
+        this.ses.titresim(3);
+        await bekle(3400);
+        this.ses.sesliMesaj(22);
+        await this.arayuz.altyazi(this.m.ev.mesaj, { kes: true });
+        await this.arayuz.altyazi(this.m.ev.mesajSonrasi);
+        await bekle(800);
+        // Sokak kapısına üç kez değnek vurulur. Işıklar söner.
+        for (let i = 0; i < 3; i++) { this.ses.vurus(-0.35, 1, 1.2, 1.2); await bekle(900); }
+        this.arayuz.altyazi(this.m.ev.kapiVurus);
+        this.korkuDarbesi = 1;
+        await bekle(1200);
+        this.ses.sigorta();
+        ev.isiklariAc(false);
+        ev.televizyon(false);
+        ev.disIsik.intensity = 0;
+        this.evAdim = 'cik';
+        this.arayuz.hedef(this.m.hedef.disariCik);
+        break;
+      }
+      case 'cikis':
+        this.evAdim = 'bekle';
+        this.ses.carpma(0, 1, 0, 0.4);
+        await this.arayuz.kararma(1, 1);
+        this.asama = ASAMA.SAYIM;
+        await this._sayimBasla(null);
+        this.arayuz.kararma(0, 2);
+        break;
+    }
+  }
+
+  async _kapiyaGir() {
+    this.olaylar.add('kapi');
+    this.oyuncu.hareketEdebilir = false;
+    this.arayuz.altyazi(this.m.yolda.kapida, { kes: true });
+    await bekle(2600);
+    this.ses.carpma(this.evKapisi.kx, this.oyuncu.y + 1, this.evKapisi.kz, 0.4);
+    await this.arayuz.kararma(1, 1.2);
+    this.oyuncu.hareketEdebilir = true;
+    await this._evBasla();
+    this.arayuz.kararma(0, 1.5);
+  }
+
+  async _sayfaAl(s) {
+    s.al();
+    this.ses.kagit();
+    const n = this._alinanSayisi();
+    this.durum = 'sayfa';
+    this.girdi.birak();
+    this.ses.duraklat(false);
+    await this.arayuz.sayfa(this.m.sayfa[s.kimlik], n);
+    this.durum = 'oyun';
+    this.girdi.kilitle();
+    this.saat.getDelta();
+    this.bekci.saldirganlik = 1 + n * 0.18;
+    if (n === 4) {
+      this.asama = ASAMA.SAFAK;
+      this.arayuz.bolum(this.m.bolum3);
+      this.ses.can(-96, 20, -51, 2);
+    } else if (n === 2) {
+      // Sayfa alınırken bekçi yakına gelir.
+      this.bekci.sistenBelir(this.oyuncu);
+    }
+    this._hedefGuncelle();
+    this._kaydet();
+  }
+
+  // ---------------------------------------------------------------- bekçi olayları
+  _bekciOlayi(olay, v) {
+    const y = this.bekci.y + 0.1;
+    switch (olay) {
+      case 'vurus': this.ses.vurus(v.x, y, v.z, v.guc); break;
+      case 'duduk': this.ses.duduk(v.x, y + 1.8, v.z); this.korkuDarbesi = 1; break;
+      case 'yakaladi': this._yakalandi(); break;
+    }
+  }
+
+  async _yakalandi() {
+    if (this.durum !== 'oyun') return;
+    this.durum = 'kesit';
+    this.yakalanma++;
+    const o = this.oyuncu, b = this.bekci;
+    // Bekçi oyuncunun tam önüne gelir, kamera yüzüne kilitlenir.
+    const f = o.ileri();
+    b.x = o.x + f.x * 0.95; b.z = o.z + f.z * 0.95;
+    b.yon = Math.atan2(-(o.x - b.x), -(o.z - b.z));
+    b._model(0.016, 0, o);
+    o.dondurmaBakisi = { x: b.x, z: b.z, y: b.y + 2.05, hiz: 25 };
+    o.hareketEdebilir = false;
+    o.fenerAc(true);
+    this.ses.korkutma();
+    this.son.kirmizi = 0.22;
+    this.son.parazit = 1;
+    await bekle(1300);
+    await this.arayuz.kararma(1, 0.15);
+    this.son.kirmizi = 0;
+    this.son.parazit = 0;
+    o.dondurmaBakisi = null;
+    o.hareketEdebilir = true;
+    this.bekci.uyut();
+    this.durum = 'olum';
+    this.girdi.birak();
+    this.arayuz.olum(this._alinanSayisi() + this.yakalanma, {
+      yeniden: () => { this.arayuz.kararma(1, 0.01); this.basla(this._kayitOku()); },
+      anaMenu: () => { this.arayuz.kararma(0, 0.5); this._menuGoster(); },
+    });
+  }
+
+  async _iskeleSonu() {
+    this.durum = 'kesit';
+    this.asama = ASAMA.SON;
+    const o = this.oyuncu;
+    o.hareketEdebilir = false;
+    await this.arayuz.altyazi(this.m.son.iskele, { kes: true });
+    // Bekçi arkada belirir.
+    const f = o.ileri();
+    this.bekci.x = o.x - f.x * 5; this.bekci.z = o.z - f.z * 5;
+    this.bekci.y = this.sehir.yukseklik(this.bekci.x, this.bekci.z);
+    this.bekci.yon = Math.atan2(-(o.x - this.bekci.x), -(o.z - this.bekci.z));
+    this.bekci.durum = DURUM.YAKALADI;
+    for (let i = 0; i < 3; i++) { this.ses.vurus(this.bekci.x, o.y, this.bekci.z, 1); await bekle(700); }
+    this.girdi.birak();
+    const secim = await this.arayuz.karar([['E', this.m.istem.at], ['Q', this.m.istem.sakla]]);
+    const tur = secim === 0 ? 'iyi' : 'kotu';
+    if (tur === 'iyi') { this.ses.carpma(o.x, -0.5, o.z, 0.3); this.ses.vapur(0.8); }
+    else this.ses.vurus(o.x, o.y, o.z, 1);
+    await this.arayuz.kararma(1, 3);
+    this.durum = 'son';
+    localStorage.removeItem(KAYIT);
+    const dk = Math.floor(this.oyunSuresi / 60), sn = Math.floor(this.oyunSuresi % 60);
+    await this.arayuz.son(tur, { sure: `${dk}:${String(sn).padStart(2, '0')}`, yakalanma: this.yakalanma }, () => {
+      this.arayuz.kararma(0, 1);
+      o.hareketEdebilir = true;
+      this._menuGoster();
+    });
+  }
+
+  // ---------------------------------------------------------------- yönetmen: korku olayları
+  _olay(ad, kosul, eylem) {
+    if (this.olaylar.has(ad) || !kosul) return;
+    this.olaylar.add(ad);
+    eylem();
+  }
+
+  _yonetmen(dt) {
+    const o = this.oyuncu;
+    if (this.asama === ASAMA.YOL) {
+      const kalan = Math.hypot(this.evKapisi.x - o.x, this.evKapisi.z - o.z);
+      const ilerleme = 1 - kalan / this.yolBaslangicUzakligi;
+      this._olay('vapur', this.oyunSuresi > 22, () => { this.ses.vapur(0.7); this.arayuz.altyazi(this.m.yolda.vapur); });
+      this._olay('marti1', this.oyunSuresi > 10, () => this.ses.marti(o.x + 30, 15, o.z - 40));
+      this._olay('sis', ilerleme > 0.35, () => { this.hedefSis = 0.024; this.arayuz.altyazi(this.m.yolda.sis); });
+      this._olay('kopek', ilerleme > 0.5, () => this.ses.kopek(o.x - 120, 10, o.z + 80));
+      this._olay('uzakVurus', ilerleme > 0.6, () => (async () => {
+        for (let i = 0; i < 4; i++) { this.ses.vurus(o.x + 60, o.y, o.z - 50, 0.6); await bekle(1700); }
+      })());
+      this._olay('lambalar', ilerleme > 0.72, () => this._lambalariSondur());
+      this._olay('siluet', ilerleme > 0.82, () => this._siluet());
+      if (this.hedefSis) this.dis.fog.density += (this.hedefSis - this.dis.fog.density) * dt * 0.2;
+    } else if (this.asama >= ASAMA.SAYIM && !this.icerde) {
+      this.olaySayaci -= dt;
+      if (this.olaySayaci < 0) {
+        this.olaySayaci = 25 + Math.random() * 30;
+        const r = Math.random();
+        const a = Math.random() * Math.PI * 2;
+        const ux = o.x + Math.cos(a) * 60, uz = o.z + Math.sin(a) * 60;
+        if (r < 0.25) this.ses.kopek(ux, 10, uz);
+        else if (r < 0.45) this.ses.marti(ux, 20, uz);
+        else if (r < 0.6) { const f = o.ileri(); this.ses.carpma(o.x - f.x * 12, o.y + 1, o.z - f.z * 12, 0.6); this.korkuDarbesi = 0.4; }
+        else if (r < 0.75) this._lambaPatlat();
+        else this.ses.parazit(1.2, 0.05);
+      }
+      if (this.asama === ASAMA.SAFAK) {
+        // Şafak yaklaşıyor: sis rengi çok yavaşça morarır.
+        this.sisRengi.lerp(new THREE.Color(0x1d1c26), dt * 0.004);
+        const d = Math.hypot(this.iskele.x - o.x, this.iskele.z - o.z);
+        if (d < 7 && this.durum === 'oyun') this._iskeleSonu();
+      }
+    }
+  }
+
+  _lambalariSondur() {
+    this.arayuz.altyazi(this.m.yolda.lamba);
+    const o = this.oyuncu;
+    const yakin = this.sehir.acikLambalar
+      .map((l) => ({ l, d: Math.hypot(l.x - o.x, l.z - o.z) }))
+      .filter((a) => a.d < 70)
+      .sort((a, b) => b.d - a.d);
+    yakin.forEach(({ l }, i) => setTimeout(() => { l.sondurulen = true; this.ses.sigorta(); }, 600 + i * 450));
+    setTimeout(() => yakin.forEach(({ l }) => { if (Math.random() < 0.5) l.sondurulen = false; }), 600 + yakin.length * 450 + 6000);
+  }
+
+  _lambaPatlat() {
+    const o = this.oyuncu;
+    let iyi = null, iyiD = 30;
+    for (const l of this.sehir.acikLambalar) {
+      const d = Math.hypot(l.x - o.x, l.z - o.z);
+      if (!l.sondurulen && d < iyiD && d > 5) { iyi = l; iyiD = d; }
+    }
+    if (!iyi) return;
+    iyi.sondurulen = true;
+    this.ses.carpma(iyi.x, iyi.y, iyi.z, 0.25);
+    this.ses.sigorta();
+  }
+
+  async _siluet() {
+    // Sokağın sonunda bekçinin silueti bir an görünür.
+    const o = this.oyuncu;
+    const f = o.ileri();
+    const hx = o.x + f.x * 38, hz = o.z + f.z * 38;
+    const n = this.ag.enYakin(hx, hz, 30);
+    if (n < 0) return;
+    const x = this.ag.x[n], z = this.ag.z[n];
+    if (!this.sehir.engeller.gorusVar(o.x, o.z, x, z)) return;
+    const m = this.menuBekci;
+    m.visible = true;
+    m.position.set(x, this.sehir.yukseklik(x, z), z);
+    m.rotation.y = Math.atan2(-(o.x - x), -(o.z - z));
+    this.korkuDarbesi = 0.8;
+    this.son.parazit = 0.5;
+    await bekle(1100);
+    this.son.parazit = 0;
+    m.visible = false;
+    this.arayuz.altyazi(this.m.yolda.siluet);
+  }
+
+  // ---------------------------------------------------------------- ana döngü
+  _lambaHavuzu() {
+    const o = this.oyuncu;
+    const liste = this.sehir.acikLambalar;
+    const yakinlar = [];
+    for (const l of liste) {
+      if (l.sondurulen) continue;
+      const d = (l.x - o.x) ** 2 + (l.z - o.z) ** 2;
+      if (d > 3600) continue;
+      yakinlar.push([d, l]);
+    }
+    yakinlar.sort((a, b) => a[0] - b[0]);
+    this.lambaIsiklari.forEach((isik, i) => {
+      const a = yakinlar[i];
+      if (!a || this.icerde) { isik.intensity = 0; return; }
+      const [d2, l] = a;
+      isik.position.set(l.x, l.y - 0.25, l.z);
+      const uzak = Math.min(1, Math.max(0, (60 - Math.sqrt(d2)) / 20));
+      isik.intensity = 26 * l.parlak * uzak;
+    });
+  }
+
+  _dongu() {
+    const dt = Math.min(0.05, this.saat.getDelta());
+    this.zaman += dt;
+    const t = this.zaman;
+
+    if (this.durum === 'menu' || this.durum === 'yukleniyor') {
+      // Menü kamerası: kapının önünde yavaşça dönen, sisli bir bakış.
+      const p = this.menuNokta;
+      const a = t * 0.04;
+      this.kamera.position.set(p.x + Math.sin(a) * 1.5, this.sehir.yukseklik(p.x, p.z) + 1.7, p.z + Math.cos(a) * 1.5);
+      this.kamera.lookAt(this.menuBekci.position.x, this.menuBekci.position.y + 1.6, this.menuBekci.position.z);
+      this.menuBekci.rotation.z = Math.sin(t * 0.7) * 0.03;
+      this.sehir.guncelle(t);
+      this.oyuncu.x = p.x; this.oyuncu.z = p.z;
+      this._lambaHavuzu();
+      this.sisParcaciklari.guncelle(dt, this.kamera);
+      this.son.korku = 0.1;
+      this.son.ciz(this.dis, this.kamera, t);
+      return;
+    }
+
+    const oyunda = this.durum === 'oyun';
+    const kesitte = this.durum === 'kesit';
+    if (oyunda || kesitte) {
+      if (oyunda) this.oyunSuresi += dt;
+      const g = this.girdi;
+      if (oyunda) {
+        if (g.yeniBasildi('KeyF', 'Fare2')) { if (this.oyuncu.fenerAc()) this.ses.sigorta(); }
+        if (g.yeniBasildi('KeyM', 'Tab') && !this.icerde) {
+          this.haritaAcik = !this.haritaAcik;
+          this._haritaCiz();
+        }
+        if (g.yeniBasildi('Escape') && this.girdi.dokunmatik) this.duraklat(true);
+      }
+      if (this.arayuz._kararTus) for (const k of g.basilanlar) this.arayuz._kararTus(k);
+      this.oyuncu.guncelle(dt, g, t);
+      if (this.haritaAcik && this.oyuncu.hiz > 0.4) { this.haritaAcik = false; this.arayuz.harita(false); }
+
+      // etkileşim
+      const aday = oyunda ? this._etkilesimAdayi() : null;
+      this.arayuz.istem(aday?.istem, this.girdi.dokunmatik);
+      if (aday && g.yeniBasildi('KeyE', 'Fare0')) aday.eylem();
+
+      // bekçi ve korku
+      if (!this.icerde) this.bekci.guncelle(dt, this.oyuncu);
+      let korku = 0;
+      if (this.bekci.durum !== DURUM.UYKU && !this.icerde) {
+        const d = Math.hypot(this.bekci.x - this.oyuncu.x, this.bekci.z - this.oyuncu.z);
+        korku = this.bekci.durum === DURUM.KOVALIYOR ? 1 : Math.max(0, 1 - d / 35) * 0.8;
+        if (this.bekci.durum === DURUM.DINLIYOR) korku = Math.max(korku, 0.45);
+        this.oyuncu.fenerTitremesi = Math.max(0, 1 - d / 20);
+      } else this.oyuncu.fenerTitremesi = 0;
+      this.korkuDarbesi = Math.max(0, (this.korkuDarbesi || 0) - dt * 0.5);
+      korku = Math.max(korku, this.korkuDarbesi);
+      this.korku += (korku - this.korku) * (1 - Math.exp(-dt * 2));
+      this._yonetmen(dt);
+
+      // dünya
+      if (this.icerde) this.ev.guncelle(dt, t);
+      else {
+        this.sehir.guncelle(t);
+        this._lambaHavuzu();
+        this.dis.background.copy(this.sisRengi);
+        this.dis.fog.color.copy(this.sisRengi);
+      }
+      for (const s of this.sayfalar) s.guncelle(t, this.oyuncu, this.ses);
+      this.sisParcaciklari.mesh.visible = !this.icerde;
+      this.sisParcaciklari.guncelle(dt, this.kamera);
+
+      // arayüz
+      this.arayuz.saat(40 + this.oyunSuresi / 6);
+      this.arayuz.durum(this.oyuncu.dayaniklilik, this.oyuncu.pil, this.oyuncu.fenerAcik);
+      const suYakin = this.icerde ? 0 : Math.max(0, 1 - Math.max(0, this.sehir.yer.h(this.oyuncu.x, this.oyuncu.z) - 1.5) / 5);
+      this.ses.guncelle(this.kamera, { suYakinligi: suYakin, korku: this.korku, icerde: this.icerde });
+      this.son.korku = this.korku;
+      if (oyunda && Math.floor(this.oyunSuresi) % 15 === 0 && Math.floor(this.oyunSuresi - dt) % 15 !== 0 && this.asama >= ASAMA.SAYIM) this._kaydet();
+    }
+    this.girdi.kareSonu();
+    this.son.ciz(this.aktifSahne || this.dis, this.kamera, t);
+  }
+
+  _haritaCiz() {
+    if (!this.haritaAcik) { this.arayuz.harita(false); return; }
+    const hedefler = this.asama === ASAMA.YOL
+      ? [{ x: this.evKapisi.x, z: this.evKapisi.z, ad: 'Kiremit Cd.', tamam: false }]
+      : [
+        ...this.sayfalar.map((s) => ({ x: s.konum.x, z: s.konum.z, ad: s.ad, tamam: s.alindi })),
+        ...(this.asama === ASAMA.SAFAK ? [{ x: this.iskele.x, z: this.iskele.z, ad: this.semtAyar.bitis, tamam: false }] : []),
+      ];
+    this.arayuz.harita(true, { semt: this.semt, oyuncu: this.oyuncu, hedefler, yon: this.oyuncu.yaw });
+  }
+}
