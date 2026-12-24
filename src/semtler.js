@@ -7,7 +7,7 @@ export const SEMTLER = {
   balat: {
     ad: 'Balat-Fener',
     osm: 'veri/balat.osm',
-    veri: '/semtler/balat.json',
+    veri: 'semtler/balat.json',
     // Yükselti verisine bu ortamdan erişilemediği için bilinen yapıların yaklaşık
     // rakımlarıyla (metre) bir yamaç modeli kurulur. Kıyı her zaman ~2 m'dir.
     rakimlar: [

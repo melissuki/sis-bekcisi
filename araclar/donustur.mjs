@@ -12,7 +12,7 @@ let girdi, cikti, ayar;
 if (arg.length === 1 && SEMTLER[arg[0]]) {
   const s = SEMTLER[arg[0]];
   girdi = s.osm;
-  cikti = 'public' + s.veri;
+  cikti = 'public/' + s.veri;
   ayar = { ad: arg[0], rakimlar: s.rakimlar };
 } else if (arg.length >= 2) {
   [girdi, cikti] = arg;
