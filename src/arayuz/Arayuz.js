@@ -317,9 +317,10 @@ export class Arayuz {
     });
   }
 
-  olum(sayi, geri) {
+  olum(sayi, geri, tur = 'yakalandi') {
     const el = $('#olum', this.kap);
-    el.innerHTML = `<h1>${this.m.olum.baslik}</h1><div class="kucuk">${this.m.olum.alt(sayi)}</div>
+    const o = this.m.olum[tur] || { baslik: this.m.olum.baslik, alt: this.m.olum.alt(sayi) };
+    el.innerHTML = `<h1>${o.baslik}</h1><div class="kucuk">${typeof o.alt === 'function' ? o.alt(sayi) : o.alt}</div>
       <div class="dugmeler" style="margin-top:36px"><button data-e="yeniden">${this.m.yeniden}</button><button data-e="anaMenu">${this.m.anaMenu}</button></div>`;
     el.onclick = (e) => { const b = e.target.closest('button'); if (b) { this.goster('olum', false); geri[b.dataset.e](); } };
     this.goster('olum', true);
