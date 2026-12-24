@@ -205,7 +205,7 @@ export class Sehir {
 
     const halkalar = [p, ...(b.d || [])];
     // İbadet yerlerinde kat yok: tek, yüksek bir hacim ve uzun pencereler.
-    const katBoyu = ['cami', 'kilise', 'sinagog', 'turbe'].includes(b.tur) ? Math.max(KAT, (ust - zemin) / 2) : KAT;
+    const katBoyu = ['cami', 'kilise', 'sinagog', 'turbe'].includes(b.tur) ? Math.max(KAT, Math.min((ust - zemin) / 2, 5.5)) : KAT;
     for (const h of halkalar) this._duvarHalkasi(parca.cephe, h, alt, ust, zemin, stil, b.tohum, katBoyu);
 
     const tur = catiTuru(b, stil);
