@@ -262,9 +262,23 @@ export function semtUret(osm, ayar = {}) {
     sinir: { x0: Math.round(x0), z0: Math.round(z0), x1: Math.round(x1), z1: Math.round(z1) },
     atif: '© OpenStreetMap katkıcıları (ODbL)',
     binalar, alanlar, yollar: yollariSikistir(yollar), duvarlar, agaclar, lambalar, raylar,
+    kiyi: kiyi.flatMap((p) => kiyiyiKirp(p, x0, z0, x1, z1)).map(qDizi),
     isaretler: tekIsaretler,
     yukselti,
   };
+}
+
+/** Kıyı çizgisini harita sınırının (biraz payla) içinde kalan parçalara böler. */
+export function kiyiyiKirp(p, x0, z0, x1, z1, pay = 40) {
+  const parcalar = [];
+  let r = [];
+  for (let i = 0; i < p.length; i += 2) {
+    const ic = p[i] > x0 - pay && p[i] < x1 + pay && p[i + 1] > z0 - pay && p[i + 1] < z1 + pay;
+    if (ic) r.push(p[i], p[i + 1]);
+    else { if (r.length >= 4) parcalar.push(r); r = []; }
+  }
+  if (r.length >= 4) parcalar.push(r);
+  return parcalar;
 }
 
 /** Yolların paylaştığı OSM düğümlerini yerel indekslere çevirir; yapay zekanın yol ağı bunlardan kurulur. */
