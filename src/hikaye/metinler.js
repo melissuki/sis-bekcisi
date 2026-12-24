@@ -34,6 +34,8 @@ Hikaye, karakterler, sesler ve görseller bu oyun için kodla üretilmiştir.`,
     sen: 'Sen',
     pil: 'Pil',
 
+    ipucuHarita: 'Haritayı açmak için M tuşuna bas.',
+    ipucuHaritaDokunmatik: 'Haritayı açmak için sağ üstteki harita düğmesine dokun.',
     bolum1: 'I. Son Vapur',
     bolum2: 'II. Sayım',
     bolum3: 'III. Şafak',
@@ -188,6 +190,8 @@ The story, characters, sounds and visuals were generated in code for this game.`
     sen: 'You',
     pil: 'Battery',
 
+    ipucuHarita: 'Press M to open the map.',
+    ipucuHaritaDokunmatik: 'Tap the map button in the top right to open the map.',
     bolum1: 'I. The Last Ferry',
     bolum2: 'II. The Count',
     bolum3: 'III. Dawn',
