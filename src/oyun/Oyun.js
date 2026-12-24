@@ -351,7 +351,8 @@ export class Oyun {
     this.arayuz.hedef(this.m.hedef.eveGit);
     (async () => {
       await this.arayuz.bolum(this.m.bolum1);
-      this.arayuz.altyazi(this.m.giris);
+      await this.arayuz.altyazi(this.m.giris);
+      if (this.asama === ASAMA.YOL) this.arayuz.altyazi([['', this.girdi.dokunmatik ? this.m.ipucuHaritaDokunmatik : this.m.ipucuHarita]]);
     })();
     this._kaydet();
   }
@@ -750,7 +751,8 @@ export class Oyun {
   }
 
   _dongu() {
-    const dt = Math.min(0.05, this.saat.getDelta());
+    // sabitDt: tanıtım videosu gibi kare kare kayıtlar için sabit adım.
+    const dt = this.sabitDt || Math.min(0.05, this.saat.getDelta());
     this.zaman += dt;
     const t = this.zaman;
 
