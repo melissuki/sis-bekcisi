@@ -65,6 +65,12 @@ export class Oyuncu {
     return { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) };
   }
 
+  /** Kameranın baktığı yön (aşağı-yukarı bakış dahil). */
+  bakis() {
+    const c = Math.cos(this.pitch);
+    return { x: -Math.sin(this.yaw) * c, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * c };
+  }
+
   guncelle(dt, girdi, zaman) {
     // ----- bakış
     if (this.bakabilir && !this.dondurmaBakisi) {
