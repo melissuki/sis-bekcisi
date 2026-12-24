@@ -19,6 +19,12 @@ import { METIN } from '../hikaye/metinler.js';
 const KAYIT = 'sisBekcisi.kayit';
 const AYAR = 'sisBekcisi.ayar';
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+// Bazı gömülü ya da gizli tarayıcı pencerelerinde localStorage yoktur ya da hata atar.
+const depo = {
+  al(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  yaz(k, v) { try { localStorage.setItem(k, v); } catch { /* kayıt olmadan da oynanır */ } },
+  sil(k) { try { localStorage.removeItem(k); } catch { /* yok say */ } },
+};
 
 export const ASAMA = { YOL: 0, EV: 1, SAYIM: 2, SAFAK: 3, SON: 4 };
 
@@ -34,7 +40,7 @@ export class Oyun {
     const dokunmatik = matchMedia('(pointer: coarse)').matches;
     this.ayarlar = Object.assign(
       { dil: navigator.language?.startsWith('tr') ? 'tr' : 'en', kalite: dokunmatik ? 'dusuk' : 'orta', hassasiyet: 1, ses: 0.85 },
-      JSON.parse(localStorage.getItem(AYAR) || '{}'),
+      JSON.parse(depo.al(AYAR) || '{}'),
     );
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__test });
     this.renderer.setPixelRatio(1);
@@ -64,7 +70,7 @@ export class Oyun {
   }
 
   _ayarKaydet() {
-    localStorage.setItem(AYAR, JSON.stringify(this.ayarlar));
+    depo.yaz(AYAR, JSON.stringify(this.ayarlar));
   }
 
   _boyutla() {
@@ -293,11 +299,11 @@ export class Oyun {
   }
 
   _kayitOku() {
-    try { return JSON.parse(localStorage.getItem(KAYIT)); } catch { return null; }
+    try { return JSON.parse(depo.al(KAYIT)); } catch { return null; }
   }
 
   _kaydet() {
-    localStorage.setItem(KAYIT, JSON.stringify({
+    depo.yaz(KAYIT, JSON.stringify({
       asama: this.asama,
       sayfalar: this.sayfalar.filter((s) => s.alindi).map((s) => s.kimlik),
       sure: this.oyunSuresi,
@@ -630,7 +636,7 @@ export class Oyun {
     else this.ses.vurus(o.x, o.y, o.z, 1);
     await this.arayuz.kararma(1, 3);
     this.durum = 'son';
-    localStorage.removeItem(KAYIT);
+    depo.sil(KAYIT);
     const dk = Math.floor(this.oyunSuresi / 60), sn = Math.floor(this.oyunSuresi % 60);
     await this.arayuz.son(tur, { sure: `${dk}:${String(sn).padStart(2, '0')}`, yakalanma: this.yakalanma }, () => {
       this.arayuz.kararma(0, 1);
