@@ -248,7 +248,12 @@ export function semtUret(osm, ayar = {}) {
     }
   }
 
-  const yukselti = yukseltiUret({ x0, z0, x1, z1, hucre: ayar.hucre || 4, kiyi, suAlanlari: suAlanlari.map((p) => p.map((v) => v / OLCEK)), tohum: karma(ayar.ad || 'semt') });
+  const sade = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+  const rakimlar = (ayar.rakimlar || []).map(([ad, h]) => {
+    const i = isaretler.find((k) => sade(k.ad).includes(sade(ad)));
+    return i ? { x: i.x, z: i.z, h } : null;
+  }).filter(Boolean);
+  const yukselti = yukseltiUret({ x0, z0, x1, z1, hucre: ayar.hucre || 4, kiyi, rakimlar, suAlanlari: suAlanlari.map((p) => p.map((v) => v / OLCEK)), tohum: karma(ayar.ad || 'semt') });
 
   // Aynı isimli işaretlerden yalnızca ilkini tut.
   const gorulen = new Set();
@@ -300,7 +305,7 @@ function yollariSikistir(yollar) {
  * sonra Fener-Balat yamacı Yavuz Selim tepesine doğru ~60 m'ye çıkar.
  * Kıyı çizgisinin sağ tarafı (OSM kuralı) su kabul edilir.
  */
-export function yukseltiUret({ x0, z0, x1, z1, hucre, kiyi, suAlanlari = [], tohum = 1 }) {
+export function yukseltiUret({ x0, z0, x1, z1, hucre, kiyi, suAlanlari = [], rakimlar = [], tohum = 1 }) {
   const gx = Math.ceil((x1 - x0) / hucre) + 1;
   const gz = Math.ceil((z1 - z0) / hucre) + 1;
   // Kıyı parçalarını kaba bir ızgaraya yerleştir.
@@ -352,11 +357,25 @@ export function yukseltiUret({ x0, z0, x1, z1, hucre, kiyi, suAlanlari = [], toh
         const su = capraz > 0;
         if (su) h = -Math.min(5, 0.6 + d * 0.25);
         else {
-          const t = Math.min(1, Math.max(0, (d - 110) / 680));
-          const yamac = t * t * (3 - 2 * t);
           let dalga = 0;
           for (const w of dalgalar) dalga += Math.sin(x * w.fx + z * w.fz + w.f);
-          h = 1.6 + Math.min(d, 6) * 0.08 + yamac * 58 + dalga * 1.4 * yamac;
+          if (rakimlar.length) {
+            // Ters uzaklık ağırlıklı ortalama (IDW) ile bilinen rakımlar arası yüzey,
+            // kıyıdan uzaklaştıkça bu yüzeye çıkan bir yamaç.
+            let pay = 0, payda = 0;
+            for (const r of rakimlar) {
+              const w = 1 / Math.max(1, (r.x - x) ** 2 + (r.z - z) ** 2);
+              pay += r.h * w; payda += w;
+            }
+            const ic = pay / payda;
+            const t = Math.min(1, Math.max(0, (d - 25) / 230));
+            const yamac = t * t * (3 - 2 * t);
+            h = 1.6 + Math.min(d, 6) * 0.06 + Math.max(0, ic - 1.6) * yamac + dalga * 0.8 * yamac;
+          } else {
+            const t = Math.min(1, Math.max(0, (d - 110) / 680));
+            const yamac = t * t * (3 - 2 * t);
+            h = 1.6 + Math.min(d, 6) * 0.08 + yamac * 58 + dalga * 1.4 * yamac;
+          }
         }
       } else h = 2;
       veri[j * gx + i] = Math.round(h * 10);

@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "harita": "node araclar/donustur.mjs"
+    "harita": "node araclar/donustur.mjs balat"
   },
   "license": "MIT",
   "dependencies": {
