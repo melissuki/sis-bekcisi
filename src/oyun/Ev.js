@@ -254,8 +254,11 @@ export class Ev {
     // Pencerenin dışında, karanlıkta bekleyen o.
     this.pencereVarlik = karakoncolosModeli();
     duruşUygula(this.pencereVarlik, DURUS.dik, 1);
-    this.pencereVarlik.position.set(-4.55, -0.75, -6.95);
+    this.pencereVarlik.position.set(-4.3, -0.75, -6.95);
     this.pencereVarlik.rotation.y = Math.PI;
+    // İçerideki duvarı aydınlatıp kendini ele vermesin: yüz ışığı kısık ve kısa.
+    this.pencereVarlik.userData.yuzIsigi.intensity = 0.9;
+    this.pencereVarlik.userData.yuzIsigi.distance = 1.6;
     this.pencereVarlik.visible = false;
     s.add(this.pencereVarlik);
     const disIsik = new THREE.SpotLight(0xffa060, 6, 7, 0.6, 0.7, 1.5);
