@@ -25,11 +25,11 @@ export const SEMTLER = {
     ],
     baslangic: 'Fener İskelesi',
     bitis: 'Balat İskelesi',
+    // Üçüncü gecede Elif'in bıraktığı defter sayfaları; sonuncusu Demir Kilise'de Elif'in elinde.
     sayfalar: [
-      { yer: ['Aya Yorgi Patrikhane Kilisesi', 'Patrikhane'], kimlik: 'patrikhane' },
-      { yer: ['Sveti Stefan'], kimlik: 'stefan' },
-      { yer: ['Özel Fener Rum Lisesi'], kimlik: 'lise' },
-      { yer: ['Ahrida Sinagogu'], kimlik: 'ahrida' },
+      { yer: ['Özel Fener Rum Lisesi'], kimlik: 'patrikhane' },
+      { yer: ['Ahrida Sinagogu'], kimlik: 'lise' },
+      { yer: ['Balat Surp Hireşdagabet', 'Surp Hireşdagabet'], kimlik: 'ahrida' },
     ],
   },
 };
