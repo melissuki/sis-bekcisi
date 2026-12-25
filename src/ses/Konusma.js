@@ -8,6 +8,13 @@ const PROFIL = {
   deniz: { perde: 1.3, hiz: 1.08, sira: 1 },
   babaanne: { perde: 0.72, hiz: 0.82, sira: 2 },
   nazife: { perde: 0.62, hiz: 0.86, sira: 3 },
+  tahsin: { perde: 0.6, hiz: 0.9, sira: 5 },
+  elif: { perde: 1.75, hiz: 1.12, sira: 1 },
+  sevgi: { perde: 1.15, hiz: 1.15, sira: 1 },
+  kemal: { perde: 0.78, hiz: 0.88, sira: 5 },
+  sevim: { perde: 0.95, hiz: 1.02, sira: 3 },
+  yorgo: { perde: 0.5, hiz: 0.78, sira: 6 },
+  adam: { perde: 0.25, hiz: 0.6, sira: 0 },
   taklit: { perde: 0.55, hiz: 0.7, sira: 2 },
   o: { perde: 0.1, hiz: 0.55, sira: 4 },
 };

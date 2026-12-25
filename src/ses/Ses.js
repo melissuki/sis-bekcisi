@@ -559,4 +559,133 @@ export class Ses {
     const t = this.ctx.currentTime;
     this._gurultuPatlamasi(this.ana, t, { frek: 1800, q: 0.5, sure, guc });
   }
+
+  // ---------------------------------------------------------------- bakkal
+  /** Kapı çıngırağı: pirinç bir zilin iki üç vuruşu. */
+  cingirak() {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const b = t + i * 0.09 + Math.random() * 0.02;
+      for (const [f, g] of [[2350, 0.09], [3720, 0.05], [5100, 0.03]]) this._ton(this.ana, b, { frek: f * (1 + (Math.random() - 0.5) * 0.01), sure: 0.7 - i * 0.15, guc: g * (1 - i * 0.25) });
+    }
+  }
+
+  /** Çevirmeli telefonun zili: iki saniye çalar, dört saniye susar. Durdurmak için dur(). */
+  telefonZili() {
+    if (!this.hazir) return { dur() {} };
+    const ctx = this.ctx;
+    let acik = true;
+    const cal = () => {
+      if (!acik) return;
+      const t = ctx.currentTime;
+      for (let i = 0; i < 40; i++) {
+        const b = t + i * 0.05;
+        this._ton(this.ana, b, { frek: 1180, sure: 0.035, guc: 0.06, tur: 'square' });
+        this._ton(this.ana, b + 0.025, { frek: 1420, sure: 0.025, guc: 0.04, tur: 'square' });
+      }
+    };
+    cal();
+    const zaman = setInterval(cal, 4000);
+    return { dur: () => { acik = false; clearInterval(zaman); } };
+  }
+
+  /** Kepenk: sacın yuvarlanarak açılıp kapanması. */
+  kepenk(acil = true) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    const sure = 1.6;
+    for (let i = 0; i < 26; i++) {
+      const b = t + (i / 26) * sure;
+      this._gurultuPatlamasi(this.ana, b, { frek: 600 + Math.random() * 500, q: 1.5, sure: 0.06, guc: 0.25 });
+      this._gurultuPatlamasi(this.ana, b + 0.01, { frek: 2600, q: 6, sure: 0.02, guc: 0.06 });
+    }
+    this._gurultuPatlamasi(this.ana, t + sure, { frek: acil ? 900 : 400, q: 0.7, sure: 0.25, guc: 0.6 });
+  }
+
+  /** Kepenge vurulan yumruk ya da avuç: metalik, boğuk. */
+  kepengeVur(guc = 1) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    this._gurultuPatlamasi(this.ana, t, { frek: 320, q: 0.8, sure: 0.35, guc: 0.9 * guc });
+    this._ton(this.ana, t, { frek: 180, bitis: 120, sure: 0.5, guc: 0.25 * guc, tur: 'triangle' });
+    this._gurultuPatlamasi(this.ana, t + 0.01, { frek: 1700, q: 4, sure: 0.25, guc: 0.15 * guc });
+  }
+
+  /** Yazar kasanın çekmecesi ve zili. */
+  kasa() {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    this._gurultuPatlamasi(this.ana, t, { frek: 900, q: 1, sure: 0.12, guc: 0.3 });
+    this._ton(this.ana, t + 0.12, { frek: 2900, sure: 0.5, guc: 0.08 });
+    this._ton(this.ana, t + 0.12, { frek: 4350, sure: 0.35, guc: 0.04 });
+  }
+
+  /** Naylon poşet hışırtısı. */
+  poset() {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 9; i++) this._gurultuPatlamasi(this.ana, t + i * 0.035 + Math.random() * 0.03, { frek: 5000 + Math.random() * 3000, q: 0.9, sure: 0.05, guc: 0.09 });
+  }
+
+  /** Kedinin tıslaması: konumlu. */
+  kedi(x, y, z) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    const p = this._konumlu(x, y, z, { ref: 3, rolloff: 1.2, yanki: 0.4 });
+    this._gurultuPatlamasi(p, t, { frek: 4200, q: 0.8, sure: 1.1, guc: 0.45 });
+    this._ton(p, t + 0.9, { frek: 520, bitis: 380, sure: 0.5, guc: 0.12, tur: 'sawtooth' });
+  }
+
+  /** Eski radyo: hicaz makamında basit bir ezgi ve karınca. Durdurmak için dur(). */
+  radyo(x = 0, y = 2.5, z = 0) {
+    if (!this.hazir) return { dur() {} };
+    const ctx = this.ctx;
+    const p = this._konumlu(x, y, z, { ref: 2, rolloff: 1, yanki: 0.25 });
+    const cikis = ctx.createGain();
+    cikis.gain.value = 0.5;
+    const bant = ctx.createBiquadFilter();
+    bant.type = 'bandpass'; bant.frequency.value = 1100; bant.Q.value = 0.6;
+    cikis.connect(bant).connect(p);
+    // karınca
+    const k = this._kaynak(this.gurultu, true);
+    const kg = ctx.createGain(); kg.gain.value = 0.035;
+    k.connect(kg).connect(cikis);
+    k.start();
+    // Hicaz: re mi♭ fa♯ sol la si♭ do re
+    const dizi = [293.7, 311.1, 370, 392, 440, 466.2, 523.3, 587.3];
+    const ezgi = [4, 3, 2, 1, 2, 1, 0, 0, 1, 2, 3, 4, 5, 4, 3, 2, 2, 3, 2, 1, 0, -1, 0, 0];
+    let i = 0, acik = true;
+    const nota = () => {
+      if (!acik) return;
+      const t = ctx.currentTime;
+      const n = ezgi[i % ezgi.length];
+      const f = n < 0 ? dizi[0] * 0.89 : dizi[n];
+      const uzun = i % 8 === 7;
+      this._ton(cikis, t, { frek: f, sure: uzun ? 1.1 : 0.42, guc: 0.12, tur: 'triangle', atak: 0.03 });
+      this._ton(cikis, t, { frek: f * 2.01, sure: uzun ? 0.8 : 0.3, guc: 0.03, tur: 'sine', atak: 0.02 });
+      if (i % 4 === 0) this._ton(cikis, t, { frek: dizi[0] / 2, sure: 0.9, guc: 0.06, tur: 'sine', atak: 0.05 });
+      i++;
+      zaman = setTimeout(nota, uzun ? 1200 : 470);
+    };
+    let zaman = setTimeout(nota, 300);
+    return {
+      dur: () => {
+        acik = false;
+        clearTimeout(zaman);
+        const t = ctx.currentTime;
+        cikis.gain.setTargetAtTime(0.0001, t, 0.05);
+        setTimeout(() => { try { k.stop(); } catch { /* */ } }, 400);
+      },
+      bozul: (v) => { kg.gain.value = 0.035 + v * 0.3; bant.frequency.value = 1100 - v * 600; },
+    };
+  }
+
+  /** Sokak kapısının kilidi ve menteşesi. */
+  kapi(acilis = true) {
+    if (!this.hazir) return;
+    const t = this.ctx.currentTime;
+    this._gurultuPatlamasi(this.ana, t, { frek: 2400, q: 6, sure: 0.05, guc: 0.3 });
+    if (acilis) this._ton(this.ana, t + 0.1, { frek: 420, bitis: 610, sure: 0.7, guc: 0.035, tur: 'sawtooth', atak: 0.1 });
+  }
 }

@@ -5,7 +5,7 @@ import { karakoncolosModeli, DURUS, duruşUygula } from '../varlik/model.js';
 import { EngelDunyasi } from '../harita/mekansal.js';
 import { rastgele } from '../harita/geo.js';
 
-function tuvalDoku(w, h, ciz, tekrar = [1, 1]) {
+export function tuvalDoku(w, h, ciz, tekrar = [1, 1]) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
@@ -18,7 +18,7 @@ function tuvalDoku(w, h, ciz, tekrar = [1, 1]) {
   return t;
 }
 
-function lekeler(ctx, w, h, r, adet, renk = '40,30,20') {
+export function lekeler(ctx, w, h, r, adet, renk = '40,30,20') {
   for (let i = 0; i < adet; i++) {
     const x = r() * w, y = r() * h, rr = 10 + r() * 60;
     const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
@@ -278,6 +278,9 @@ export class Ev {
     this._kutu(0.25, 0.55, 2.4, kumas, -5.62, 0.45, -3.8, false); // sırt
     this._kutu(0.8, 0.25, 0.25, kumas, -5.3, 0.45, -2.72, false);
     this._kutu(0.8, 0.25, 0.25, kumas, -5.3, 0.45, -4.88, false);
+    this.nesneler.push({ ad: 'kanepe', konum: new THREE.Vector3(-5.2, 0.6, -3.8), menzil: 2.0 });
+    // Kanepede uyurken kamera bu noktadan tavana ve pencereye bakar.
+    this.uykuNoktasi = { x: -5.1, z: -3.2 };
     const halim = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7), new THREE.MeshStandardMaterial({ map: hali(), roughness: 1 }));
     halim.rotation.x = -Math.PI / 2;
     halim.position.set(-3.4, 0.005, -3.8);
