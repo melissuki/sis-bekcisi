@@ -13,6 +13,7 @@ export class Arayuz {
     kap.innerHTML = `
       <div id="kararma"></div>
       <div id="hedef" class="gizli"></div>
+      <div id="siparis" class="gizli"></div>
       <div id="saat" class="gizli"></div>
       <div id="nisangah" class="gizli"></div>
       <div id="istem" class="gizli"></div>
@@ -136,7 +137,27 @@ export class Arayuz {
   // ---------------------------------------------------------------- oyun içi
   oyunIci(acik) {
     for (const id of ['hedef', 'nisangah', 'saat']) this.goster(id, acik);
+    if (!acik) this.goster('siparis', false);
     if (!acik) { this.goster('istem', false); this.goster('durum', false); this.goster('pil', false); }
+  }
+
+  /**
+   * Tezgâh paneli: kim ne istedi, elinde ne var. siparis null ise gizlenir.
+   * @param {{kim:string, istenen:string[], elde:string[]}|null} d
+   */
+  siparisPaneli(d) {
+    const el = $('#siparis', this.kap);
+    if (!d || (!d.istenen?.length && !d.elde?.length)) { el.classList.add('gizli'); return; }
+    const ad = (u) => this.m.urun[u] || u;
+    const kalan = [...(d.elde || [])];
+    const satir = (u) => {
+      const i = kalan.indexOf(u);
+      if (i >= 0) kalan.splice(i, 1);
+      return `<li class="${i >= 0 ? 'tamam' : ''}">${u === '?' ? this.m.bilinmeyen : ad(u)}</li>`;
+    };
+    el.innerHTML = (d.istenen?.length ? `<div class="baslik">${d.kim ? `${d.kim} · ` : ''}${this.m.siparis}</div><ul>${d.istenen.map(satir).join('')}</ul>` : '')
+      + (d.elde?.length ? `<div class="baslik">${this.m.elde}</div><ul class="elde">${d.elde.map((u) => `<li>${ad(u)}</li>`).join('')}</ul>` : '');
+    el.classList.remove('gizli');
   }
 
   hedef(metin) {
@@ -175,7 +196,7 @@ export class Arayuz {
    */
   altyazi(satirlar, { kes = false, ic = false, fisilti = false, telefon = false } = {}) {
     const el = $('#altyazi', this.kap);
-    if (kes) { this.altyaziSurumu++; el.style.opacity = 0; this.konusma?.kes(); }
+    if (kes) { this.altyaziSurumu++; el.style.opacity = 0; this.konusma?.kes(); this.konusan = null; }
     const surum = this.altyaziSurumu;
     const is = async () => {
       for (const [rol, metin] of satirlar) {
@@ -185,8 +206,10 @@ export class Arayuz {
         el.className = sinif;
         el.innerHTML = ad ? `<b>${ad}${telefon && rol !== 'sen' ? ' ☏' : ''}</b>${metin}` : `<i>${metin}</i>`;
         el.style.opacity = 1;
+        this.konusan = rol;
         const okuma = this.konusma && rol && !ic ? this.konusma.soyle(rol, metin, { fisilti, telefon }) : bekle(Math.max(2200, metin.length * 62));
         await Promise.all([okuma, bekle(1100)]);
+        if (this.konusan === rol) this.konusan = null;
         if (surum !== this.altyaziSurumu) return;
         el.style.opacity = 0;
         await bekle(300);
@@ -230,11 +253,13 @@ export class Arayuz {
     });
   }
 
-  async bolum(ad) {
+  async bolum(ad, alt = '', sure = 3500) {
     const el = $('#bolum', this.kap);
-    el.textContent = ad;
+    el.innerHTML = '';
+    el.append(ad);
+    if (alt) { const a = document.createElement('div'); a.className = 'bolumAlt'; a.textContent = alt; el.append(a); }
     el.classList.remove('gizli');
-    await bekle(3500);
+    await bekle(sure);
     el.classList.add('gizli');
   }
 
@@ -250,7 +275,7 @@ export class Arayuz {
     const el = $('#sayfa', this.kap);
     $('h3', el).textContent = baslik;
     $('p', el).textContent = metin;
-    $('.kucuk', el).textContent = `${kacinci}/4`;
+    $('.kucuk', el).textContent = kacinci ? `${kacinci}` : '';
     this.goster('sayfa', true);
     return new Promise((coz) => {
       const kapat = () => {
